@@ -10,10 +10,17 @@
 //
 //   Log level("warn")   // only warn and error shown
 //   Log prefix("[app]") // set prefix
+//
+//   // send log lines somewhere else: the block gets (level, message, prefix)
+//   Log output({ |level, msg, prefix| ... })
+//   Log output(nil)     // back to printing on the console
 
 Log = Object clone {
     _level = 1     // 0=debug, 1=info, 2=warn, 3=error
     _prefix = ""
+    // nil: print on the console. Otherwise the sink block. Reading a slot that
+    // holds a block runs it, so this one is only ever read with getSlot.
+    _sink = nil
 
     level(name) {
         (name == "debug") ifTrue { _level = 0 }
@@ -28,36 +35,50 @@ Log = Object clone {
         self
     }
 
+    // Send every line that passes the level filter to a block instead of
+    // printing it: block(level, message, prefix), where level is "debug",
+    // "info", "warn" or "error". output(nil) goes back to the console.
+    output(sink) {
+        _sink = sink
+        self
+    }
+
     debug(msg) {
         (_level == 0) ifTrue {
-            _emit("[DEBUG]", msg)
+            _emit("debug", msg)
         }
         self
     }
 
     info(msg) {
         (_level <= 1) ifTrue {
-            _emit("[INFO]", msg)
+            _emit("info", msg)
         }
         self
     }
 
     warn(msg) {
         (_level <= 2) ifTrue {
-            _emit("[WARN]", msg)
+            _emit("warn", msg)
         }
         self
     }
 
     error(msg) {
         (_level <= 3) ifTrue {
-            _emit("[ERROR]", msg)
+            _emit("error", msg)
         }
         self
     }
 
-    _emit(tag, msg) {
-        _line = Date now() toString() + " " + tag + " "
+    _emit(level, msg) {
+        sink = self getSlot("_sink")
+        (sink != nil) ifTrue {
+            sink(level, msg, _prefix)
+            return self
+        }
+        
+        _line = Date now() toString() + " [" + level upper() + "] "
         (_prefix != "") ifTrue {
             _line = _line + _prefix + " "
         }

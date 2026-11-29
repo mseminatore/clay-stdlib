@@ -1,0 +1,68 @@
+// Tests for stdlib/log: clay lib/stdlib/log/tests/test_log.clay
+import("stdlib/log")
+import("stdlib/test")
+
+// capture what a sink receives
+lines = []
+sink = { |level, msg, prefix| lines append([level, msg, prefix]) }
+
+Test describe("Log output") {
+    Test it("sends level, message and prefix to the block") {
+        lines = []
+        Log level("info") prefix("")
+        Log output(sink)
+        Log info("hello")
+        Log warn("careful")
+        Log output(nil)
+        Test assertEqual(lines size, 2)
+        Test assertEqual(lines at(0) at(0), "info")
+        Test assertEqual(lines at(0) at(1), "hello")
+        Test assertEqual(lines at(1) at(0), "warn")
+    }
+
+    Test it("passes the prefix") {
+        lines = []
+        Log level("info") prefix("[app]")
+        Log output(sink)
+        Log info("x")
+        Log output(nil)
+        Log prefix("")
+        Test assertEqual(lines at(0) at(2), "[app]")
+    }
+
+    Test it("level filtering happens before the sink") {
+        lines = []
+        Log level("warn") prefix("")
+        Log output(sink)
+        Log debug("a")
+        Log info("b")
+        Log error("c")
+        Log output(nil)
+        Log level("info")
+        Test assertEqual(lines size, 1)
+        Test assertEqual(lines at(0) at(0), "error")
+    }
+
+    Test it("sinks that take fewer arguments work") {
+        got = []
+        Log level("info")
+        Log output({ |level, msg| got append(msg) })
+        Log info("two args")
+        Log output(nil)
+        Test assertEqual(got, ["two args"])
+    }
+
+    Test it("output(nil) restores the console") {
+        lines = []
+        Log output(sink)
+        Log output(nil)
+        Log info("to console")
+        Test assertEqual(lines size, 0)
+    }
+
+    Test it("output returns Log so calls chain") {
+        Test assertTrue((Log output(nil)) == Log)
+    }
+}
+
+Test run
