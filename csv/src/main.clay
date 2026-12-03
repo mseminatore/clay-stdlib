@@ -1,4 +1,4 @@
-// stdlib/csv -- CSV parsing and generation for Clay
+// stdlib/csv -- CSV parsing and generation for Clay (RFC 4180)
 //
 // Usage:
 //   import("stdlib/csv")
@@ -7,153 +7,124 @@
 //   // => [[a, b, c], [1, 2, 3]]
 //
 //   Csv parseWithHeader("name,age\nClay,1\nFoo,2")
-//   // => [Dict{name:Clay, age:1}, Dict{name:Foo, age:2}]
+//   // => [{name: Clay, age: 1}, {name: Foo, age: 2}]
 //
 //   Csv stringify([[1, 2], [3, 4]])
 //   // => "1,2\n3,4"
+//
+// Fields may be quoted ("a, b"), with "" for a quote inside; quoted fields may
+// span lines. Lines end with \n, \r\n or \r, and blank lines are skipped.
+// Every option Dict may give sep, the field separator (one character,
+// default ","): Csv parse(text, #{sep: ";"}). Values are Strings; convert
+// them yourself (or use the dataframe brick, which infers column types).
 
 Csv = Object clone {
-    _src = ""
-    _pos = 0
-    _len = 0
-    _ch = ""
-    _done = false
-    _rowDone = false
-    _result = ""
-    _isQuoted = false
 
-    parse(str) {
-        _src = str
-        _pos = 0
-        _len = str length()
-        _parseRows([])
-    }
-
-    _parseRows(rows) {
-        { _pos < _len } whileTrue {
-            rows append(_parseRow([]))
+    // An Array of rows, each an Array of field Strings
+    parse(str, opts = nil) {
+        b = str bytes
+        n = b size
+        sep = self _sepByte(opts, "parse")
+        rows = []
+        row = []
+        i = 0
+        { i < n } whileTrue {
+            field = nil
+            (b at(i) == 34) ifTrue {
+                // quoted: up to the closing quote; "" is a quote inside
+                j = i + 1
+                esc = false
+                done = false
+                { (done not) && (j < n) } whileTrue {
+                    (b at(j) == 34) ifTrue {
+                        ((j + 1 < n) && (b at(j + 1) == 34)) ifTrue { esc = true; j = j + 2 } ifFalse { done = true }
+                    } ifFalse { j = j + 1 }
+                }
+                field = str slice(i + 1, j)
+                esc ifTrue { field = field replace("\"\"", "\"") }
+                i = j + 1
+                // text between the closing quote and the separator is kept
+                k = i
+                { (k < n) && (b at(k) != sep) && (b at(k) != 10) && (b at(k) != 13) } whileTrue { k = k + 1 }
+                (k > i) ifTrue { field = field + str slice(i, k) }
+                i = k
+            } ifFalse {
+                j = i
+                { (j < n) && (b at(j) != sep) && (b at(j) != 10) && (b at(j) != 13) } whileTrue { j = j + 1 }
+                field = str slice(i, j)
+                i = j
+            }
+            row append(field)
+            (i >= n) ifTrue { break }
+            c = b at(i)
+            i = i + 1
+            (c == sep) ifTrue {
+                // a separator at the very end leaves one empty field
+                (i >= n) ifTrue { row append("") }
+            } ifFalse {
+                // end of line: \n, \r\n or \r
+                ((c == 13) && (i < n) && (b at(i) == 10)) ifTrue { i = i + 1 }
+                (self _blank(row)) ifFalse { rows append(row) }
+                row = []
+            }
         }
+        ((row size > 0) && (self _blank(row) not)) ifTrue { rows append(row) }
         rows
     }
 
-    _parseRow(fields) {
-        { true } whileTrue {
-            fields append(self _parseField())
-            (_pos < _len) ifTrue {
-                _ch = _src at(_pos)
-                (_ch == ",") ifTrue {
-                    _pos = _pos + 1
-                }
-                (_ch == "\n") ifTrue {
-                    _pos = _pos + 1
-                    break
-                }
-                (_ch != "," && _ch != "\n") ifTrue {
-                    break
-                }
-            }
-            (_pos >= _len) ifTrue { break }
+    _blank(row) { (row size == 1) && ((row at(0)) == "") }
+
+    _sepByte(opts, what) {
+        s = (opts == nil) ifTrue { "," } ifFalse { opts get("sep") ?? "," }
+        ((s type != "String") || (s length != 1)) ifTrue {
+            raise("Csv " + what + ": sep must be a one-character String")
         }
-        fields
+        s byteAt(0)
     }
 
-    _parseField() {
-        _isQuoted = false
-        (_pos < _len && _src at(_pos) == "\"") ifTrue {
-            _isQuoted = true
+    // An Array of Dicts, one per line after the first, keyed by the first
+    // line's names. A short line gives nil for the fields it lacks; extra
+    // fields are dropped.
+    parseWithHeader(str, opts = nil) {
+        rows = self parse(str, opts)
+        (rows size == 0) ifTrue { return [] }
+        headers = rows at(0)
+        (rows slice(1)) map { |row|
+            d = Dict clone
+            headers size times { |k| d set(headers at(k), (k < row size) ifTrue { row at(k) } ifFalse { nil }) }
+            d
         }
-        _result = ""
-        (_isQuoted == true) ifTrue { _result = self _parseQuoted() }
-        (_isQuoted == false) ifTrue { _result = self _parseUnquoted() }
-        _result
     }
 
-    _parseUnquoted() {
-        _result = ""
-        { _pos < _len } whileTrue {
-            _ch = _src at(_pos)
-            (_ch == "," || _ch == "\n") ifTrue { break }
-            _result = _result + _ch
-            _pos = _pos + 1
-        }
-        _result
+    // CSV text from an Array of rows (Arrays of values). nil is an empty
+    // field, other values are written with toString, and a field with the
+    // separator, a quote or a line break is quoted. Lines are joined with \n.
+    stringify(rows, opts = nil) {
+        sep = (opts == nil) ifTrue { "," } ifFalse { opts get("sep") ?? "," }
+        self _sepByte(opts, "stringify")
+        (rows map { |row| (row map { |v| self _encodeField(v, sep) }) join(sep) }) join("\n")
     }
 
-    _parseQuoted() {
-        _pos = _pos + 1  // skip opening "
-        _result = ""
-        { _pos < _len } whileTrue {
-            _ch = _src at(_pos)
-            _pos = _pos + 1
-            (_ch == "\"") ifTrue {
-                // Check for escaped quote ""
-                (_pos < _len && _src at(_pos) == "\"") ifTrue {
-                    _result = _result + "\""
-                    _pos = _pos + 1
-                }
-                (_pos >= _len || !(_src at(_pos) == "\"")) ifTrue {
-                    break
-                }
-            }
-            (_ch != "\"") ifTrue {
-                _result = _result + _ch
+    // CSV text with a header line from an Array of Dicts. names: the columns,
+    // in order (default: every key, in order of first appearance)
+    stringifyWithHeader(records, names = nil, opts = nil) {
+        cols = names
+        (cols == nil) ifTrue {
+            seen = Dict clone
+            cols = []
+            records each { |r|
+                r keys each { |k| (seen has(k)) ifFalse { seen set(k, true); cols append(k) } }
             }
         }
-        _result
+        self stringify([cols] + (records map { |r| cols map { |c| r get(c) } }), opts)
     }
 
-    parseWithHeader(str) {
-        _parseWithHdr(parse(str))
-    }
-
-    _parseWithHdr(rows) {
-        (rows size() == 0) ifTrue { [] }
-        _mapRows(rows at(0), rows, 1, [])
-    }
-
-    _mapRows(headers, rows, idx, result) {
-        { idx < rows size() } whileTrue {
-            _makeDict(headers, rows at(idx), result)
-            idx = idx + 1
+    _encodeField(val, sep) {
+        (val == nil) ifTrue { return "" }
+        s = val toString
+        ((s contains(sep)) || (s contains("\"")) || (s contains("\n")) || (s contains("\r"))) ifTrue {
+            s = "\"" + s replace("\"", "\"\"") + "\""
         }
-        result
-    }
-
-    _makeDict(headers, row, result) {
-        _d = Dict new()
-        _i = 0
-        { _i < headers size() && _i < row size() } whileTrue {
-            _d set(headers at(_i), row at(_i))
-            _i = _i + 1
-        }
-        result append(_d)
-    }
-
-    stringify(rows) {
-        _stringifyRows(rows, [], 0)
-    }
-
-    _stringifyRows(rows, parts, idx) {
-        { idx < rows size() } whileTrue {
-            _stringifyRow(rows at(idx), parts)
-            idx = idx + 1
-        }
-        parts join("\n")
-    }
-
-    _stringifyRow(row, parts) {
-        _cols = []
-        row each { |field|
-            _cols append(_encodeField(field))
-        }
-        parts append(_cols join(","))
-    }
-
-    _encodeField(val) {
-        _s = val toString()
-        (_s contains(",") || _s contains("\"") || _s contains("\n")) ifTrue {
-            _s = "\"" + _s replace("\"", "\"\"") + "\""
-        }
-        _s
+        s
     }
 }
