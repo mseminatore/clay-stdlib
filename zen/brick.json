@@ -1,0 +1,8 @@
+{
+  "name": "stdlib/zen",
+  "version": "0.1.0",
+  "clay": ">=0.3.3",
+  "description": "The Zen of Clay",
+  "main": "src/main.clay",
+  "deps": {}
+}

@@ -32,6 +32,7 @@
     "stdlib/config": "github.com/mseminatore/clay-stdlib/config",
     "stdlib/enum": "github.com/mseminatore/clay-stdlib/enum",
     "stdlib/env": "github.com/mseminatore/clay-stdlib/env",
-    "stdlib/url": "github.com/mseminatore/clay-stdlib/url"
+    "stdlib/url": "github.com/mseminatore/clay-stdlib/url",
+    "stdlib/zen": "github.com/mseminatore/clay-stdlib/zen"
   }
 }

@@ -1,0 +1,58 @@
+// stdlib/zen -- The Zen of Clay
+//
+// import("stdlib/zen") prints it. As in Python's this.py, the text is kept
+// here in ROT13 and decoded when it is used. Zen lines, Zen random and
+// Zen text give it to code. The stdlib umbrella does not import this brick,
+// so import("stdlib") prints nothing.
+
+Zen = Object clone {
+    _title = "Gur Mra bs Pynl"
+    _sayings = [
+        "Rirelguvat vf na bowrpg, naq rirel bowrpg pna or nfxrq.",
+        "Pybar, qba'g pynffvsl.",
+        "Fraq n zrffntr; yrg gur erprvire qrpvqr.",
+        "N cebgbglcr vf n fgnegvat cbvag, abg n pbagenpg.",
+        "Fybgf ner purnc; tbbq anzrf ner abg.",
+        "Fznyy bowrpgf gung gnyx orng ovt bowrpgf gung xabj.",
+        "Cynva pbqr orngf pyrire pbqr.",
+        "Reebef fubhyq or envfrq, abg cevagrq naq sbetbggra.",
+        "Avy vf na nafjre, ohg eneryl gur evtug bar.",
+        "Oybpxf ner bowrpgf gbb; cnff gurz nybat.",
+        "Gjb onpxraqf, bar zrnavat.",
+        "Gur P lbh trarengr fubhyq ernq yvxr P lbh jbhyq jevgr.",
+        "Vg gnxrf znal fznyy oevpxf gb ohvyq n ovt ubhfr.",
+        "Ubyq jung lbh xrrc; eryrnfr jung lbh qba'g.",
+        "Snfg vf n srngher; pbeerpg vf gur cebqhpg.",
+        "Vs na bowrpg pna'g rkcynva vgfrys, vg vfa'g svavfurq.",
+        "N pbzcvyre fubhyq or noyr gb pbzcvyr vgfrys.",
+        "Pynl vf syrkvoyr, lrg vg pna cebqhpr fgebat naq hfrshy gbbyf.",
+        "Jura va qbhog, nfx gur bowrpg."
+    ]
+
+    // Rotate each letter 13 places; anything else stays as it is
+    rot13(s) {
+        String fromBytes(s bytes map { |b|
+            (b >= 65 && b <= 90) ifTrue {
+                (b - 65 + 13) % 26 + 65
+            } ifFalse {
+                (b >= 97 && b <= 122) ifTrue {
+                    (b - 97 + 13) % 26 + 97
+                } ifFalse { b }
+            }
+        })
+    }
+
+    // The heading, "The Zen of Clay"
+    title() { rot13(_title) }
+
+    // The sayings, one String each
+    lines() { _sayings map { |s| rot13(s) } }
+
+    // One saying, chosen at random
+    random() { rot13(_sayings at(Math floor(Math random() * _sayings size))) }
+
+    // The heading, a blank line, then the sayings, one per line
+    text() { title + "\n\n" + (lines join("\n")) }
+}
+
+Zen text println()
