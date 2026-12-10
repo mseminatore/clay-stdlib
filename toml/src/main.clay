@@ -68,16 +68,10 @@ Toml = Object clone {
         (v filter { |x| (x type) != "Dict" }) size == 0
     }
 
+    // A key as written: bare (A-Z a-z 0-9 _ -) when it can be, else quoted
     _key(k) {
-        ok = k length > 0
-        i = 0
-        { ok && i < k length } whileTrue {
-            c = k byteAt(i)
-            bare = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95 || c == 45
-            bare ifFalse { ok = false }
-            i = i + 1
-        }
-        ok ifTrue { k } ifFalse { _string(k) }
+        bare = !(k isEmpty) && (k chars all { |c| c isAlpha || c isDigit || c == "_" || c == "-" })
+        bare ifTrue { k } ifFalse { _string(k) }
     }
 
     _string(s) {
@@ -472,7 +466,7 @@ _TomlParser = Object clone {
         }
     }
 
-    _isDigit(c) { (c != "") && ((c byteAt(0)) >= 48 && (c byteAt(0)) <= 57) }
+    _isDigit(c) { c isDigit }
 
     // numbers, dates and times
     _scalar() {

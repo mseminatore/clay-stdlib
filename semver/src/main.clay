@@ -20,13 +20,7 @@ Semver = Object clone {
     // --- parsing ---
 
     _num(s, whole) {
-        (s == "" || s == nil) ifTrue { raise("Semver: invalid version '" + whole + "'") }
-        i = 0
-        { i < s length } whileTrue {
-            b = s byteAt(i)
-            (b < 48 || b > 57) ifTrue { raise("Semver: invalid version '" + whole + "'") }
-            i = i + 1
-        }
+        (s != nil && s isDigit) ifFalse { raise("Semver: invalid version '" + whole + "'") }
         ((s length > 1) && (s at(0)) == "0") ifTrue { raise("Semver: leading zero in '" + whole + "'") }
         s toInt
     }
@@ -72,27 +66,9 @@ Semver = Object clone {
 
     _cmpInt(a, b) { (a < b) ifTrue { -1 } ifFalse { (a > b) ifTrue { 1 } ifFalse { 0 } } }
 
-    _isNumeric(s) {
-        (s length == 0) ifTrue { return false }
-        i = 0
-        { i < s length } whileTrue {
-            b = s byteAt(i)
-            (b < 48 || b > 57) ifTrue { return false }
-            i = i + 1
-        }
-        true
-    }
-
-    // ASCII order, as the spec asks for alphanumeric identifiers
-    _cmpStr(a, b) {
-        i = 0
-        { i < a length && i < b length } whileTrue {
-            c = _cmpInt(a byteAt(i), b byteAt(i))
-            (c != 0) ifTrue { return c }
-            i = i + 1
-        }
-        _cmpInt(a length, b length)
-    }
+    // ASCII order, as the spec asks for alphanumeric identifiers (String's
+    // < compares byte by byte, a prefix first)
+    _cmpStr(a, b) { (a < b) ifTrue { -1 } ifFalse { (a == b) ifTrue { 0 } ifFalse { 1 } } }
 
     _cmpPre(a, b) {
         (a == b) ifTrue { return 0 }
@@ -104,8 +80,8 @@ Semver = Object clone {
         { i < pa size && i < pb size } whileTrue {
             x = pa at(i)
             y = pb at(i)
-            nx = _isNumeric(x)
-            ny = _isNumeric(y)
+            nx = x isDigit
+            ny = y isDigit
             c = 0
             (nx && ny) ifTrue { c = _cmpInt(x toInt, y toInt) } ifFalse {
                 nx ifTrue { c = -1 } ifFalse {
@@ -136,23 +112,7 @@ Semver = Object clone {
     eq(a, b) { (compare(a, b)) == 0 }
 
     // ascending; the input isn't changed
-    sort(versions) {
-        out = []
-        versions each { |v| out push(v) }
-        // insertion sort: version lists are short
-        i = 1
-        { i < out size } whileTrue {
-            j = i
-            { j > 0 && (compare(out at(j - 1), out at(j))) > 0 } whileTrue {
-                tmp = out at(j)
-                out setAt(j, out at(j - 1))
-                out setAt(j - 1, tmp)
-                j = j - 1
-            }
-            i = i + 1
-        }
-        out
-    }
+    sort(versions) { versions sort { |a, b| compare(a, b) } }
 
     max(versions) {
         best = nil

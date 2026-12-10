@@ -34,7 +34,7 @@ Emitter = Object clone {
     emit(event) {
         key = event toString()
         _handlers has(key) ifTrue {
-            _handlers get(key) each { |h| h value() }
+            _handlers get(key) each { |h| h() }
         }
         self
     }
@@ -65,12 +65,7 @@ Emitter = Object clone {
         self
     }
 
-    listenerCount(event) {
-        key = event toString()
-        _handlers has(key) ifTrue {
-            _handlers get(key) size
-        } ifFalse { 0 }
-    }
+    listenerCount(event) { (_handlers get(event toString, [])) size }
 
     events() {
         _handlers keys

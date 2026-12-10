@@ -1,38 +1,13 @@
 // UUID v4 generation (RFC 4122)
 Uuid = Object clone {
-    _hexChars = "0123456789abcdef"
-
-    // Generate a random UUID v4 string
-    // Format: xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx
-    // where y is one of 8, 9, a, b
+    // A random UUID v4 string, xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx where y
+    // is 8, 9, a or b: 122 random bits from the operating system's secure
+    // random source (Crypto randomBytes), the rest the version and variant
     v4() {
-        hex = _hexChars
-        result = ""
-        i = 0
-
-        { i < 32 } whileTrue {
-            (i == 8) ifTrue { result = result + "-" }
-            (i == 12) ifTrue { result = result + "-" }
-            (i == 16) ifTrue { result = result + "-" }
-            (i == 20) ifTrue { result = result + "-" }
-
-            // Position 12: version nibble = 4
-            (i == 12) ifTrue {
-                result = result + "4"
-            } ifFalse {
-                // Position 16: variant bits = 8, 9, a, or b
-                (i == 16) ifTrue {
-                    r = Math floor(Math random() * 4) + 8
-                    result = result + hex at(r)
-                } ifFalse {
-                    r = Math floor(Math random() * 16)
-                    result = result + hex at(r)
-                }
-            }
-
-            i = i + 1
-        }
-
-        result
+        b = (Crypto randomBytes(16)) bytes
+        b setAt(6, ((b at(6)) & 0x0F) | 0x40)    // version 4
+        b setAt(8, ((b at(8)) & 0x3F) | 0x80)    // variant 10xx
+        hex = (b map { |x| x toString(16) padLeft(2, "0") }) join("")
+        [hex slice(0, 8), hex slice(8, 12), hex slice(12, 16), hex slice(16, 20), hex slice(20, 32)] join("-")
     }
 }

@@ -40,16 +40,17 @@ Cache = Object clone {
     }
   }
 
+  // k becomes the most recently used key
   _touch(k) {
-    _order = _order filter { |x| x != k }
+    _order remove(k)
     _order push(k)
   }
 
+  // drop the least recently used key
   _evict() {
-    oldest = self _order at(0)
-    self _store remove(oldest)
-    self _times remove(oldest)
-    _order = _order slice(1, _order size())
+    oldest = _order shift
+    _store remove(oldest)
+    _times remove(oldest)
   }
 
   set(k, v) {
@@ -99,7 +100,7 @@ Cache = Object clone {
     (self _store has(k)) ifTrue {
       self _store remove(k)
       self _times remove(k)
-      _order = _order filter { |x| x != k }
+      _order remove(k)
     }
     self
   }
@@ -115,7 +116,8 @@ Cache = Object clone {
     self _store size()
   }
 
+  // The keys, least recently used first (a copy)
   keys() {
-    self _order
+    _order copy
   }
 }

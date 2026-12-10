@@ -73,15 +73,8 @@ Config = Object clone {
 
     // Get a value from a parsed config with a default
     // Config get(cfg, "section", "key", "default")
-    get(config, section, key, default) {
-        result = default
-        (config has(section)) ifTrue {
-            sec = config get(section)
-            (sec has(key)) ifTrue {
-                result = sec get(key)
-            }
-        }
-        result
+    get(config, section, key, default = nil) {
+        (config get(section, #{})) get(key, default)
     }
 
     // Get all section names

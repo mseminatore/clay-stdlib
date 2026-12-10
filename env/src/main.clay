@@ -48,38 +48,20 @@ Env = Object clone {
 
     // Get an environment variable with an optional default.
     // Checks loaded .env vars first, then System env.
-    get(name, default) {
-        result = default
-        found = false
-        (_vars != nil) ifTrue {
-            (_vars has(name)) ifTrue { result = _vars get(name); found = true }
-        }
-        (found == false) ifTrue {
-            val = System env(name)
-            (val != nil) ifTrue { result = val }
-        }
-        result
+    get(name, default = nil) {
+        (_vars != nil && _vars has(name)) ifTrue { return _vars get(name) }
+        System env(name) ?? default
     }
 
     // Get an environment variable; raises if it is not set
     require(name) {
-        val = get(name, nil)
+        val = get(name)
         (val == nil) ifTrue { raise("Env require: environment variable ${name} is not set") }
         val
     }
 
     // Check if an environment variable is set
-    has(name) {
-        result = false
-        (_vars != nil) ifTrue {
-            (_vars has(name)) ifTrue { result = true }
-        }
-        (result == false) ifTrue {
-            val = System env(name)
-            (val != nil) ifTrue { result = true }
-        }
-        result
-    }
+    has(name) { (_vars != nil && _vars has(name)) || System env(name) != nil }
 
     // Get all loaded variables as a Dict
     all() {

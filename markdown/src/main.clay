@@ -311,19 +311,11 @@ Markdown = Object clone {
 
   // --- List helpers ---
 
+  // the number of spaces the line starts with
   _indentLevel(line) {
-    count = 0
-    idx = 0
-    { idx < line length } whileTrue {
-      ch = line at(idx)
-      (ch == " ") ifTrue {
-        count = count + 1
-        idx = idx + 1
-      } ifFalse {
-        idx = line length // break
-      }
-    }
-    count
+    n = 0
+    { n < line length && (line at(n)) == " " } whileTrue { n += 1 }
+    n
   }
 
   _listItemInfo(stripped) {
@@ -435,31 +427,10 @@ Markdown = Object clone {
     row
   }
 
+  // "12. text": digits, then ". "
   _isOrderedList(line) {
-    (line length < 3) ifTrue { false } ifFalse {
-      dotPos = line indexOf(". ")
-      (dotPos < 1) ifTrue { false } ifFalse {
-        allDigits = true
-        j = 0
-        { j < dotPos } whileTrue {
-          ch = line at(j)
-          isDigit = false
-          (ch == "0") ifTrue { isDigit = true }
-          (ch == "1") ifTrue { isDigit = true }
-          (ch == "2") ifTrue { isDigit = true }
-          (ch == "3") ifTrue { isDigit = true }
-          (ch == "4") ifTrue { isDigit = true }
-          (ch == "5") ifTrue { isDigit = true }
-          (ch == "6") ifTrue { isDigit = true }
-          (ch == "7") ifTrue { isDigit = true }
-          (ch == "8") ifTrue { isDigit = true }
-          (ch == "9") ifTrue { isDigit = true }
-          isDigit ifFalse { allDigits = false }
-          j = j + 1
-        }
-        allDigits
-      }
-    }
+    dotPos = line indexOf(". ")
+    (dotPos >= 1) && (line slice(0, dotPos)) isDigit
   }
 
   // Inline markup. Code spans first: their text is escaped and kept out of
@@ -549,17 +520,13 @@ Markdown = Object clone {
     plain = text replace("`", "")
     plain = plain replace("*", "")
     plain = plain lower
-    slug = ""
-    idx = 0
-    { idx < plain length } whileTrue {
-      ch = plain at(idx)
-      c = plain byteAt(idx)
-      ok = (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || ch == "-" || ch == "_" || c >= 128
-      ok ifTrue { slug = slug + ch }
-      (ch == " ") ifTrue { slug = slug + "-" }
-      idx = idx + 1
+    // letters, digits, - and _ (and non-ASCII bytes) stay; a space is a -
+    kept = plain chars map { |ch|
+      (ch == " ") ifTrue { "-" } ifFalse {
+        (ch isAlpha || ch isDigit || ch == "-" || ch == "_" || (ch byteAt(0)) >= 128) ifTrue { ch } ifFalse { "" }
+      }
     }
-    slug
+    kept join("")
   }
 
   // A complete HTML document (UTF-8) around render(md)

@@ -100,31 +100,8 @@ Schema = Object clone {
 
                 // Type check
                 (expectedType != nil) ifTrue {
-                    actualType = val type()
-                    (expectedType == "number") ifTrue {
-                        ((actualType != "Number") && (actualType != "Float")) ifTrue {
-                            errors push(name + " must be a " + expectedType)
-                            typeOk = false
-                        }
-                    }
-                    (expectedType == "string") ifTrue {
-                        (actualType != "String") ifTrue {
-                            errors push(name + " must be a " + expectedType)
-                            typeOk = false
-                        }
-                    }
-                    (expectedType == "array") ifTrue {
-                        (actualType != "Array") ifTrue {
-                            errors push(name + " must be a " + expectedType)
-                            typeOk = false
-                        }
-                    }
-                    (expectedType == "bool") ifTrue {
-                        ((val != true) && (val != false)) ifTrue {
-                            errors push(name + " must be a " + expectedType)
-                            typeOk = false
-                        }
-                    }
+                    typeOk = _hasType(val, expectedType)
+                    typeOk ifFalse { errors push(name + " must be a " + expectedType) }
                 }
 
                 // Apply rules only if type check passed
@@ -161,11 +138,7 @@ Schema = Object clone {
                                 }
                             }
                             (ruleType == "oneOf") ifTrue {
-                                found = false
-                                ruleVal each { |allowed|
-                                    (val == allowed) ifTrue { found = true }
-                                }
-                                (found == false) ifTrue {
+                                (ruleVal contains(val)) ifFalse {
                                     errors push(name + " must be one of the allowed values")
                                 }
                             }
@@ -184,6 +157,16 @@ Schema = Object clone {
     }
 
     // -- Internal helpers --
+
+    // Is val of a schema type ("number", "string", "array", "bool")? Any
+    // other type name is not checked.
+    _hasType(val, typeName) {
+        (typeName == "number") ifTrue { return val isA(Number) }
+        (typeName == "string") ifTrue { return val isA(String) }
+        (typeName == "array") ifTrue { return val isA(Array) }
+        (typeName == "bool") ifTrue { return val == true || val == false }
+        true
+    }
 
     _makeField(name, type, isRequired, default) {
         f = #{name: name, type: type, required: isRequired, default: default, rules: Array new()}

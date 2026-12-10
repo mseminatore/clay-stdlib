@@ -11,47 +11,32 @@
 //   inc(5)  // 11
 
 Fn = Object clone {
+    // Most of these are now methods of Array itself (arr map { ... } and so
+    // on); Fn keeps them for code written as Fn map(arr, block).
+
     // --- Core higher-order functions ---
 
-    map(arr, block) {
-        result = []
-        arr each { |x| result append(block(x)) }
-        result
-    }
+    map(arr, block) { arr map(block) }
 
-    filter(arr, block) {
-        result = []
-        arr each { |x|
-            block(x) ifTrue { result append(x) }
-        }
-        result
-    }
+    filter(arr, block) { arr filter(block) }
 
-    reduce(arr, init, block) {
-        acc = init
-        arr each { |x| acc = block(acc, x) }
-        acc
-    }
+    reduce(arr, init, block) { arr reduce(init, block) }
 
     // --- Composition ---
 
+    // compose(f, g)(x) is f(g(x))
     compose(f, g) {
         { |x| f(g(x)) }
     }
 
+    // pipe([f, g])(x) is g(f(x))
     pipe(fns) {
-        { |x|
-            result = x
-            fns each { |f| result = f(result) }
-            result
-        }
+        { |x| fns reduce(x) { |acc, f| f(acc) } }
     }
 
     // --- Utilities ---
 
-    identity(x) {
-        x
-    }
+    identity(x) { x }
 
     constant(val) {
         { val }
@@ -63,80 +48,26 @@ Fn = Object clone {
     }
 
     negate(predicate) {
-        { |x| predicate(x) not }
+        { |x| !predicate(x) }
     }
 
     // --- List operations ---
 
-    any(arr, block) {
-        found = false
-        arr each { |x|
-            block(x) ifTrue { found = true }
-        }
-        found
-    }
+    any(arr, block) { arr any(block) }
 
-    all(arr, block) {
-        result = true
-        arr each { |x|
-            block(x) ifFalse { result = false }
-        }
-        result
-    }
+    all(arr, block) { arr all(block) }
 
-    none(arr, block) {
-        result = true
-        arr each { |x|
-            block(x) ifTrue { result = false }
-        }
-        result
-    }
+    none(arr, block) { !(arr any(block)) }
 
-    find(arr, block) {
-        found = nil
-        done = false
-        arr each { |x|
-            (done == false) ifTrue {
-                block(x) ifTrue {
-                    found = x
-                    done = true
-                }
-            }
-        }
-        found
-    }
+    find(arr, block) { arr find(block) }
 
-    count(arr, block) {
-        n = 0
-        arr each { |x|
-            block(x) ifTrue { n += 1 }
-        }
-        n
-    }
+    count(arr, block) { arr count(block) }
 
-    flatten(arr) {
-        result = []
-        arr each { |sub| sub each { |x| result append(x) } }
-        result
-    }
+    flatten(arr) { arr flatten }
 
-    zip(a, b) {
-        result = []
-        i = 0
-        sz = a size
-        (b size < sz) ifTrue { sz = b size }
-        { i < sz } whileTrue {
-            result append([a at(i), b at(i)])
-            i += 1
-        }
-        result
-    }
+    zip(a, b) { a zip(b) }
 
-    sum(arr) {
-        reduce(arr, 0, { |acc, x| acc + x })
-    }
+    sum(arr) { arr sum }
 
-    product(arr) {
-        reduce(arr, 1, { |acc, x| acc * x })
-    }
+    product(arr) { arr reduce(1) { |acc, x| acc * x } }
 }

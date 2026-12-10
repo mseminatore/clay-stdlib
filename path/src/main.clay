@@ -3,79 +3,40 @@
 // Usage:
 //   import("stdlib/path")
 //
-//   Path join("src", "main.clay")     // "src/main.clay"
+//   Path join(["src", "main.clay"])   // "src/main.clay"
 //   Path dirname("/usr/bin/clay")     // "/usr/bin"
 //   Path basename("/usr/bin/clay")    // "clay"
 //   Path extension("file.clay")       // ".clay"
 //   Path stem("file.clay")            // "file"
+//
+// Both / and \ separate parts when a path is taken apart; join uses /.
 
 Path = Object clone {
     _sep = "/"
 
     sep() { _sep }
 
-    join(parts) {
-        // Join array of path segments with separator
-        result = ""
-        first = true
-        parts each { |p|
-            (first == true) ifTrue {
-                result = p
-                first = false
-            } ifFalse {
-                result = result + _sep + p
-            }
-        }
-        result
-    }
+    // Join an Array of path segments with the separator
+    join(parts) { parts join(_sep) }
 
     dirname(path) {
         idx = _lastSep(path)
-        (idx < 0) ifTrue { "." } ifFalse {
-            (idx == 0) ifTrue { _sep } ifFalse { path slice(0, idx) }
-        }
+        (idx < 0) ifTrue { return "." }
+        (idx == 0) ifTrue { _sep } ifFalse { path slice(0, idx) }
     }
 
-    basename(path) {
-        idx = _lastSep(path)
-        (idx < 0) ifTrue { path } ifFalse { path slice(idx + 1, path length()) }
-    }
+    basename(path) { path slice(_lastSep(path) + 1, path length) }
 
+    // The extension with its dot, or "" (a name that only starts with a dot,
+    // like .hidden, has none)
     extension(path) {
         base = basename(path)
-        i = base length() - 1
-        found = -1
-        { i >= 0 } whileTrue {
-            (base at(i) == ".") ifTrue {
-                found = i
-                break
-            }
-            i = i - 1
-        }
-        (found <= 0) ifTrue { "" } ifFalse {
-            base slice(found, base length())
-        }
+        dot = base lastIndexOf(".")
+        (dot <= 0) ifTrue { "" } ifFalse { base slice(dot, base length) }
     }
 
-    stem(path) {
-        base = basename(path)
-        ext = extension(path)
-        (ext length() == 0) ifTrue { base } ifFalse {
-            base slice(0, base length() - ext length())
-        }
-    }
+    stem(path) { basename(path) removeSuffix(extension(path)) }
 
-    _lastSep(path) {
-        i = path length() - 1
-        found = -1
-        { i >= 0 } whileTrue {
-            ch = path at(i)
-            ((ch == "/") || (ch == "\\")) ifTrue {
-                found = i
-                break
-            }
-            i = i - 1
-        }
-        found
-    }
+    // Index of the last / or \, or -1
+    _lastSep(path) { Math max(path lastIndexOf("/"), path lastIndexOf("\\")) }
 }
