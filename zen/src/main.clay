@@ -32,11 +32,11 @@ Zen = Object clone {
     // Rotate each letter 13 places; anything else stays as it is
     rot13(s) {
         String fromBytes(s bytes map { |b|
-            (b >= 65 && b <= 90) ifTrue {
-                (b - 65 + 13) % 26 + 65
+            (b between('A', 'Z')) ifTrue {
+                (b - 'A' + 13) % 26 + 'A'
             } ifFalse {
-                (b >= 97 && b <= 122) ifTrue {
-                    (b - 97 + 13) % 26 + 97
+                (b between('a', 'z')) ifTrue {
+                    (b - 'a' + 13) % 26 + 'a'
                 } ifFalse { b }
             }
         })
@@ -49,10 +49,10 @@ Zen = Object clone {
     lines() { _sayings map { |s| rot13(s) } }
 
     // One saying, chosen at random
-    random() { rot13(_sayings at(Math floor(Math random() * _sayings size))) }
+    random() { rot13(_sayings at((Math random * _sayings size) floor)) }
 
     // The heading, a blank line, then the sayings, one per line
     text() { title + "\n\n" + (lines join("\n")) }
 }
 
-Zen text println()
+Zen text println

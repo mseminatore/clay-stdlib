@@ -13,11 +13,7 @@
 //   (errors size() == 0) ifTrue { "valid!" println }
 
 Schema = Object clone {
-    new() {
-        s = self clone
-        s _fields = Array new()
-        s
-    }
+    init() { self _fields = [] }
 
     // Add a required field with type check
     required(name, type) {
@@ -75,7 +71,7 @@ Schema = Object clone {
 
     // Validate a Dict against the schema, returns array of error strings
     validate(data) {
-        errors = Array new()
+        errors = []
 
         self _fields each { |field|
             name = field get("name")
@@ -83,12 +79,12 @@ Schema = Object clone {
             isRequired = field get("required")
 
             // Check required
-            (isRequired && (hasKey == false)) ifTrue {
+            (isRequired && !hasKey) ifTrue {
                 errors push(name + " is required")
             }
 
             // Apply defaults for missing optional fields
-            ((isRequired == false) && (hasKey == false)) ifTrue {
+            (!isRequired && !hasKey) ifTrue {
                 data set(name, field get("default"))
             }
 
@@ -113,27 +109,27 @@ Schema = Object clone {
                             ruleVal = r get("value")
 
                             (ruleType == "minLength") ifTrue {
-                                (val length() < ruleVal) ifTrue {
-                                    errors push(name + " must be at least " + ruleVal toString() + " characters")
+                                (val length < ruleVal) ifTrue {
+                                    errors push("${name} must be at least ${ruleVal} characters")
                                 }
                             }
                             (ruleType == "maxLength") ifTrue {
-                                (val length() > ruleVal) ifTrue {
-                                    errors push(name + " must be at most " + ruleVal toString() + " characters")
+                                (val length > ruleVal) ifTrue {
+                                    errors push("${name} must be at most ${ruleVal} characters")
                                 }
                             }
                             (ruleType == "min") ifTrue {
                                 (val < ruleVal) ifTrue {
-                                    errors push(name + " must be at least " + ruleVal toString())
+                                    errors push("${name} must be at least ${ruleVal}")
                                 }
                             }
                             (ruleType == "max") ifTrue {
                                 (val > ruleVal) ifTrue {
-                                    errors push(name + " must be at most " + ruleVal toString())
+                                    errors push("${name} must be at most ${ruleVal}")
                                 }
                             }
                             (ruleType == "pattern") ifTrue {
-                                (val test(ruleVal) == false) ifTrue {
+                                (val test(ruleVal)) ifFalse {
                                     errors push(name + " does not match pattern " + ruleVal)
                                 }
                             }
@@ -169,7 +165,7 @@ Schema = Object clone {
     }
 
     _makeField(name, type, isRequired, default) {
-        f = #{name: name, type: type, required: isRequired, default: default, rules: Array new()}
+        f = #{name: name, type: type, required: isRequired, default: default, rules: []}
         f
     }
 

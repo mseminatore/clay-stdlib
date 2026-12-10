@@ -14,50 +14,50 @@
 Markdown = Object clone {
   render(md) {
     lines = md split("\n")
-    out = Array new()
+    out = []
     inCodeBlock = false
     inParagraph = false
-    codeLines = Array new()
+    codeLines = []
     codeLang = ""
     codeFence = 3
     inTable = false
-    tableAligns = Array new()
+    tableAligns = []
     inBlockquote = false
-    bqLines = Array new()
+    bqLines = []
     // List nesting: listStack tracks open list types at each depth
-    listStack = Array new()
+    listStack = []
     // the open list item: [type, text, number, index in out] (its later
     // lines are appended until the list ends)
     lastItem = nil
     i = 0
 
-    { i < lines size() } whileTrue {
+    { i < lines size } whileTrue {
       line = lines at(i)
 
       inCodeBlock ifTrue {
         // closed by a run of at least as many backticks as opened it
-        (line trim() startsWith("`" repeat(codeFence))) ifTrue {
+        (line trim startsWith("`" repeat(codeFence))) ifTrue {
           out push(_codeBlock(codeLines, codeLang))
-          codeLines = Array new()
+          codeLines = []
           inCodeBlock = false
         } ifFalse {
           codeLines push(line)
         }
       } ifFalse {
-        trimmed = line trim()
+        trimmed = line trim
 
         // Check for fenced code block start
         (trimmed startsWith("```")) ifTrue {
           _closeParagraph(out, inParagraph) ifTrue { inParagraph = false }
           _closeAllLists(out, listStack)
-          listStack = Array new()
+          listStack = []
           _closeTable(out, inTable) ifTrue { inTable = false }
           _closeBlockquote(out, inBlockquote, bqLines) ifTrue {
             inBlockquote = false
-            bqLines = Array new()
+            bqLines = []
           }
           inCodeBlock = true
-          codeLines = Array new()
+          codeLines = []
           codeFence = _backtickRun(trimmed)
           codeLang = _fenceLanguage(trimmed slice(codeFence, trimmed length))
         } ifFalse {
@@ -70,11 +70,11 @@ Markdown = Object clone {
           isHR ifTrue {
             _closeParagraph(out, inParagraph) ifTrue { inParagraph = false }
             _closeAllLists(out, listStack)
-            listStack = Array new()
+            listStack = []
             _closeTable(out, inTable) ifTrue { inTable = false }
             _closeBlockquote(out, inBlockquote, bqLines) ifTrue {
               inBlockquote = false
-              bqLines = Array new()
+              bqLines = []
             }
             out push("<hr>")
           } ifFalse {
@@ -90,11 +90,11 @@ Markdown = Object clone {
             isHeading ifTrue {
               _closeParagraph(out, inParagraph) ifTrue { inParagraph = false }
               _closeAllLists(out, listStack)
-              listStack = Array new()
+              listStack = []
               _closeTable(out, inTable) ifTrue { inTable = false }
               _closeBlockquote(out, inBlockquote, bqLines) ifTrue {
                 inBlockquote = false
-                bqLines = Array new()
+                bqLines = []
               }
               level = 0
               (line startsWith("###### ")) ifTrue { level = 6 }
@@ -103,10 +103,9 @@ Markdown = Object clone {
               (line startsWith("### ")) ifTrue { level = 3 }
               (line startsWith("## ")) ifTrue { level = 2 }
               (line startsWith("# ")) ifTrue { level = 1 }
-              raw = line slice(level + 1, line length()) trim
+              raw = line slice(level + 1, line length) trim
               content = _inline(raw)
-              out push("<h" + level toString + " id=\"" + (_slug(raw)) + "\">" + content +
-                       "</h" + level toString + ">")
+              out push("<h${level} id=\"${_slug(raw)}\">${content}</h${level}>")
             } ifFalse {
               // Check for blockquote
               isBlockquote = false
@@ -116,7 +115,7 @@ Markdown = Object clone {
               isBlockquote ifTrue {
                 _closeParagraph(out, inParagraph) ifTrue { inParagraph = false }
                 _closeAllLists(out, listStack)
-                listStack = Array new()
+                listStack = []
                 _closeTable(out, inTable) ifTrue { inTable = false }
                 content = ""
                 (trimmed == ">") ifTrue {
@@ -126,14 +125,14 @@ Markdown = Object clone {
                 }
                 inBlockquote ifFalse {
                   inBlockquote = true
-                  bqLines = Array new()
+                  bqLines = []
                 }
                 bqLines push(content)
               } ifFalse {
                 // Close blockquote if we were in one
                 _closeBlockquote(out, inBlockquote, bqLines) ifTrue {
                   inBlockquote = false
-                  bqLines = Array new()
+                  bqLines = []
                 }
 
                 // Check for table row
@@ -143,14 +142,14 @@ Markdown = Object clone {
                 isTableRow ifTrue {
                   _closeParagraph(out, inParagraph) ifTrue { inParagraph = false }
                   _closeAllLists(out, listStack)
-                  listStack = Array new()
+                  listStack = []
 
                   inTable ifFalse {
                     // First table row — this is the header
                     // Check if next line is separator
                     nextIdx = i + 1
                     hasSep = false
-                    (nextIdx < lines size()) ifTrue {
+                    (nextIdx < lines size) ifTrue {
                       nextLine = lines at(nextIdx) trim
                       (nextLine startsWith("|")) ifTrue {
                         (nextLine contains("---")) ifTrue { hasSep = true }
@@ -173,7 +172,7 @@ Markdown = Object clone {
                     } ifFalse {
                       // No separator — treat as data rows
                       cells = _parseTableCells(trimmed)
-                      tableAligns = Array new()
+                      tableAligns = []
                       out push("<table style=\"border-collapse: collapse\">")
                       out push("<tbody>")
                       out push(_tableRow(cells, "td", tableAligns))
@@ -191,18 +190,15 @@ Markdown = Object clone {
                   // Check for list item (with indent support)
                   indent = _indentLevel(line)
                   stripped = line trim
-                  listInfo = _listItemInfo(stripped)
-                  isListItem = listInfo at(0)
+                  [isListItem, itemType, itemText, itemNum] = _listItemInfo(stripped)
 
-                  (isListItem == true) ifTrue {
+                  isListItem ifTrue {
                     _closeParagraph(out, inParagraph) ifTrue { inParagraph = false }
-                    itemType = listInfo at(1)
-                    itemText = listInfo at(2)
                     depth = indent / 2
 
                     // Close deeper lists if we've dedented
                     { listStack size > (depth + 1) } whileTrue {
-                      tag = listStack at(listStack size - 1)
+                      tag = listStack last
                       (tag == "ul") ifTrue { out push("</ul>") } ifFalse { out push("</ol>") }
                       listStack pop
                     }
@@ -225,25 +221,25 @@ Markdown = Object clone {
                       }
                     }
 
-                    lastItem = [itemType, itemText, listInfo at(3), out size]
-                    out push(_listItem(itemType, itemText, listInfo at(3)))
+                    lastItem = [itemType, itemText, itemNum, out size]
+                    out push(_listItem(itemType, itemText, itemNum))
                   } ifFalse {
                     // Check for blank line
-                    (trimmed length == 0) ifTrue {
+                    (trimmed isEmpty) ifTrue {
                       _closeParagraph(out, inParagraph) ifTrue { inParagraph = false }
                       _closeAllLists(out, listStack)
-                      listStack = Array new()
+                      listStack = []
                     } ifFalse {
                       (listStack size > 0 && lastItem != nil) ifTrue {
                         // a continuation line of the open list item
                         lastItem setAt(1, (lastItem at(1)) + " " + trimmed)
                         out setAt(lastItem at(3), _listItem(lastItem at(0), lastItem at(1), lastItem at(2)))
-                        i = i + 1
+                        i += 1
                         continue
                       }
                       // Regular text line — paragraph
                       _closeAllLists(out, listStack)
-                      listStack = Array new()
+                      listStack = []
                       inParagraph ifTrue {
                         out push(_inline(line))
                       } ifFalse {
@@ -259,7 +255,7 @@ Markdown = Object clone {
         }
       }
 
-      i = i + 1
+      i += 1
     }
 
     // Close any open blocks
@@ -285,7 +281,7 @@ Markdown = Object clone {
 
   _closeAllLists(out, stack) {
     { stack size > 0 } whileTrue {
-      tag = stack at(stack size - 1)
+      tag = stack last
       (tag == "ul") ifTrue { out push("</ul>") } ifFalse { out push("</ol>") }
       stack pop
     }
@@ -344,7 +340,7 @@ Markdown = Object clone {
 
   _listItem(itemType, text, num) {
     (itemType == "ol") ifTrue {
-      "<li value=\"" + num toString + "\">" + _inline(text) + "</li>"
+      "<li value=\"${num}\">${_inline(text)}</li>"
     } ifFalse {
       "<li>" + _inline(text) + "</li>"
     }
@@ -355,7 +351,7 @@ Markdown = Object clone {
   _parseTableCells(row) {
     // Split "| col1 | col2 |" into ["col1", "col2"]: a `|` inside a code
     // span or written `\|` doesn't split
-    cells = Array new()
+    cells = []
     cell = ""
     inCode = false
     idx = 0
@@ -363,32 +359,31 @@ Markdown = Object clone {
     { idx < n } whileTrue {
       ch = row at(idx)
       (ch == "\\" && idx + 1 < n && (row at(idx + 1)) == "|") ifTrue {
-        cell = cell + "|"
-        idx = idx + 2
+        cell += "|"
+        idx += 2
       } ifFalse {
-        (ch == "`") ifTrue { inCode = inCode not }
-        (ch == "|" && inCode not) ifTrue {
+        (ch == "`") ifTrue { inCode = !inCode }
+        (ch == "|" && !inCode) ifTrue {
           cells push(cell trim)
           cell = ""
         } ifFalse {
-          cell = cell + ch
+          cell += ch
         }
-        idx = idx + 1
+        idx += 1
       }
     }
     (cell trim length > 0) ifTrue { cells push(cell trim) }
     // the empty cell before a leading `|`
-    (cells size > 0 && (cells at(0)) length == 0) ifTrue { cells shift }
+    (!cells isEmpty && cells first isEmpty) ifTrue { cells shift }
     cells
   }
 
   _parseAligns(sepRow) {
     // Parse "| :--- | :---: | ---: |" into alignment array
-    aligns = Array new()
+    aligns = []
     parts = sepRow split("|")
-    idx = 0
-    { idx < parts size } whileTrue {
-      cell = parts at(idx) trim
+    parts each { |part|
+      cell = part trim
       (cell length > 0) ifTrue {
         leftColon = cell startsWith(":")
         rightColon = cell endsWith(":")
@@ -402,28 +397,24 @@ Markdown = Object clone {
           }
         }
       }
-      idx = idx + 1
     }
     aligns
   }
 
   _tableRow(cells, tag, aligns) {
     row = "<tr>"
-    idx = 0
-    { idx < cells size } whileTrue {
-      cell = cells at(idx)
+    cells each { |cell, idx|
       content = _inline(cell)
       styles = "border: 1px solid #ddd; padding: 6px 13px"
       (idx < aligns size) ifTrue {
         a = aligns at(idx)
         (a != "left") ifTrue {
-          styles = styles + "; text-align: " + a
+          styles += "; text-align: " + a
         }
       }
-      row = row + "<" + tag + " style=\"" + styles + "\">" + content + "</" + tag + ">"
-      idx = idx + 1
+      row += "<" + tag + " style=\"" + styles + "\">" + content + "</" + tag + ">"
     }
-    row = row + "</tr>"
+    row += "</tr>"
     row
   }
 
@@ -436,23 +427,21 @@ Markdown = Object clone {
   // Inline markup. Code spans first: their text is escaped and kept out of
   // the other rules (held as placeholders while the rest is processed).
   _inline(s) {
-    codes = Array new()
+    codes = []
     text = _extractCode(s, codes)
     result = _escape(text)
     result = _replaceImages(result)
     result = _replaceLinks(result)
     result = _replacePair(result, "**", "<strong>", "</strong>")
     result = _replacePair(result, "*", "<em>", "</em>")
-    idx = 0
-    { idx < codes size } whileTrue {
-      result = result replace(_codeMark(idx), "<code>" + (codes at(idx)) + "</code>")
-      idx = idx + 1
+    codes each { |code, idx|
+      result = result replace(_codeMark(idx), "<code>" + code + "</code>")
     }
     result
   }
 
   // \x01<n>\x02 stands for code span n while the other rules run
-  _codeMark(n) { (String chr(1)) + n toString + (String chr(2)) }
+  _codeMark(n) { "\x01${n}\x02" }
 
   // Replace each code span (a run of backticks up to the same run) with a
   // placeholder; its escaped content goes into codes
@@ -463,7 +452,7 @@ Markdown = Object clone {
     { idx < n } whileTrue {
       ((s at(idx)) == "`") ifTrue {
         ticks = 0
-        { idx + ticks < n && (s at(idx + ticks)) == "`" } whileTrue { ticks = ticks + 1 }
+        { idx + ticks < n && (s at(idx + ticks)) == "`" } whileTrue { ticks += 1 }
         fence = "`" repeat(ticks)
         rest = s slice(idx + ticks, n)
         close = rest indexOf(fence)
@@ -473,16 +462,16 @@ Markdown = Object clone {
           (inner length >= 2 && (inner startsWith(" ")) && (inner endsWith(" "))) ifTrue {
             inner = inner slice(1, inner length - 1)
           }
-          out = out + (_codeMark(codes size))
+          out += (_codeMark(codes size))
           codes push(_escape(inner))
-          idx = idx + ticks + close + ticks
+          idx += ticks + close + ticks
         } ifFalse {
-          out = out + fence
-          idx = idx + ticks
+          out += fence
+          idx += ticks
         }
       } ifFalse {
-        out = out + (s at(idx))
-        idx = idx + 1
+        out += (s at(idx))
+        idx += 1
       }
     }
     out
@@ -495,7 +484,7 @@ Markdown = Object clone {
 
   _backtickRun(s) {
     n = 0
-    { n < s length && (s at(n)) == "`" } whileTrue { n = n + 1 }
+    { n < s length && (s at(n)) == "`" } whileTrue { n += 1 }
     n
   }
 

@@ -20,11 +20,7 @@ Base64 = Object clone {
             _codes = _chars bytes
             values = []
             256 times { values push(-1) }
-            i = 0
-            { i < 64 } whileTrue {
-                values setAt(_codes at(i), i)
-                i = i + 1
-            }
+            _codes each { |code, i| values setAt(code, i) }
             _values = values
         }
     }
@@ -32,7 +28,7 @@ Base64 = Object clone {
     // Encode a string (any bytes) to Base64
     encode(str) {
         (str type == "String") ifFalse { raise("Base64 encode: expected a String") }
-        self _tables()
+        self _tables
         codes = _codes
         b = str bytes
         n = b size
@@ -44,7 +40,7 @@ Base64 = Object clone {
             out push(codes at((v >> 12) & 63))
             out push(codes at((v >> 6) & 63))
             out push(codes at(v & 63))
-            i = i + 3
+            i += 3
         }
         rest = n - i
         (rest > 0) ifTrue {
@@ -52,8 +48,8 @@ Base64 = Object clone {
             (rest == 2) ifTrue { v = v | ((b at(i + 1)) << 8) }
             out push(codes at(v >> 18))
             out push(codes at((v >> 12) & 63))
-            out push((rest == 2) ifTrue { codes at((v >> 6) & 63) } ifFalse { 61 })   // 61 is "="
-            out push(61)
+            out push((rest == 2) ifTrue { codes at((v >> 6) & 63) } ifFalse { '=' })
+            out push('=')
         }
         String fromBytes(out)
     }
@@ -63,7 +59,7 @@ Base64 = Object clone {
     // misplaced padding, or a truncated group raises.
     decode(str) {
         (str type == "String") ifFalse { raise("Base64 decode: expected a String") }
-        self _tables()
+        self _tables
         values = _values
         s = str
         [" ", "\n", "\r", "\t"] each { |w| (s contains(w)) ifTrue { s = s replace(w, "") } }
@@ -89,7 +85,7 @@ Base64 = Object clone {
             out push(v >> 16)
             out push((v >> 8) & 255)
             out push(v & 255)
-            i = i + 4
+            i += 4
         }
         (rest > 0) ifTrue {
             c0 = values at(b at(i))
@@ -106,7 +102,7 @@ Base64 = Object clone {
 
     _invalid(s) {
         i = 0
-        { (_values at(s byteAt(i))) >= 0 } whileTrue { i = i + 1 }
-        raise("Base64 decode: invalid character " + (String fromBytes([s byteAt(i)])) + " at offset " + i toString)
+        { (_values at(s byteAt(i))) >= 0 } whileTrue { i += 1 }
+        raise("Base64 decode: invalid character ${String chr(s byteAt(i))} at offset ${i}")
     }
 }

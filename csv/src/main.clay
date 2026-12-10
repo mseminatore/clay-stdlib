@@ -30,45 +30,45 @@ Csv = Object clone {
         i = 0
         { i < n } whileTrue {
             field = nil
-            (b at(i) == 34) ifTrue {
+            (b at(i) == '"') ifTrue {
                 // quoted: up to the closing quote; "" is a quote inside
                 j = i + 1
                 esc = false
                 done = false
-                { (done not) && (j < n) } whileTrue {
-                    (b at(j) == 34) ifTrue {
-                        ((j + 1 < n) && (b at(j + 1) == 34)) ifTrue { esc = true; j = j + 2 } ifFalse { done = true }
-                    } ifFalse { j = j + 1 }
+                { !done && j < n } whileTrue {
+                    (b at(j) == '"') ifTrue {
+                        ((j + 1 < n) && (b at(j + 1) == '"')) ifTrue { esc = true; j += 2 } ifFalse { done = true }
+                    } ifFalse { j += 1 }
                 }
                 field = str slice(i + 1, j)
                 esc ifTrue { field = field replace("\"\"", "\"") }
                 i = j + 1
                 // text between the closing quote and the separator is kept
                 k = i
-                { (k < n) && (b at(k) != sep) && (b at(k) != 10) && (b at(k) != 13) } whileTrue { k = k + 1 }
+                { (k < n) && (b at(k) != sep) && (b at(k) != '\n') && (b at(k) != '\r') } whileTrue { k += 1 }
                 (k > i) ifTrue { field = field + str slice(i, k) }
                 i = k
             } ifFalse {
                 j = i
-                { (j < n) && (b at(j) != sep) && (b at(j) != 10) && (b at(j) != 13) } whileTrue { j = j + 1 }
+                { (j < n) && (b at(j) != sep) && (b at(j) != '\n') && (b at(j) != '\r') } whileTrue { j += 1 }
                 field = str slice(i, j)
                 i = j
             }
             row append(field)
             (i >= n) ifTrue { break }
             c = b at(i)
-            i = i + 1
+            i += 1
             (c == sep) ifTrue {
                 // a separator at the very end leaves one empty field
                 (i >= n) ifTrue { row append("") }
             } ifFalse {
                 // end of line: \n, \r\n or \r
-                ((c == 13) && (i < n) && (b at(i) == 10)) ifTrue { i = i + 1 }
+                ((c == '\r') && (i < n) && (b at(i) == '\n')) ifTrue { i += 1 }
                 (self _blank(row)) ifFalse { rows append(row) }
                 row = []
             }
         }
-        ((row size > 0) && (self _blank(row) not)) ifTrue { rows append(row) }
+        (!row isEmpty && !self _blank(row)) ifTrue { rows append(row) }
         rows
     }
 
@@ -87,10 +87,10 @@ Csv = Object clone {
     // fields are dropped.
     parseWithHeader(str, opts = nil) {
         rows = self parse(str, opts)
-        (rows size == 0) ifTrue { return [] }
+        (rows isEmpty) ifTrue { return [] }
         headers = rows at(0)
         (rows slice(1)) map { |row|
-            d = Dict clone
+            d = #{}
             headers size times { |k| d set(headers at(k), (k < row size) ifTrue { row at(k) } ifFalse { nil }) }
             d
         }
@@ -110,7 +110,7 @@ Csv = Object clone {
     stringifyWithHeader(records, names = nil, opts = nil) {
         cols = names
         (cols == nil) ifTrue {
-            seen = Dict clone
+            seen = #{}
             cols = []
             records each { |r|
                 r keys each { |k| (seen has(k)) ifFalse { seen set(k, true); cols append(k) } }

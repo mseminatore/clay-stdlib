@@ -32,27 +32,26 @@ Diff = Object clone {
         max = n + m
         off = max + 1
         v = []
-        i = 0
-        { i < 2 * max + 3 } whileTrue { v push(0); i = i + 1 }
+        (2 * max + 3) times { v push(0) }
         trace = []
         found = false
         d = 0
-        { found == false && d <= max } whileTrue {
+        { !found && d <= max } whileTrue {
             trace push(v slice(0, v size))
-            k = 0 - d
-            { found == false && k <= d } whileTrue {
-                down = (k == 0 - d) || ((k != d) && ((v at(off + k - 1)) < (v at(off + k + 1))))
+            k = -d
+            { !found && k <= d } whileTrue {
+                down = (k == -d) || ((k != d) && ((v at(off + k - 1)) < (v at(off + k + 1))))
                 x = down ifTrue { v at(off + k + 1) } ifFalse { (v at(off + k - 1)) + 1 }
                 y = x - k
                 { x < n && y < m && (a at(x)) == (b at(y)) } whileTrue {
-                    x = x + 1
-                    y = y + 1
+                    x += 1
+                    y += 1
                 }
                 v setAt(off + k, x)
                 (x >= n && y >= m) ifTrue { found = true }
-                k = k + 2
+                k += 2
             }
-            found ifFalse { d = d + 1 }
+            found ifFalse { d += 1 }
         }
         // walk back through the saved V arrays to recover the edit script
         ops = []
@@ -61,19 +60,19 @@ Diff = Object clone {
         { d >= 0 } whileTrue {
             vd = trace at(d)
             k = x - y
-            down = (k == 0 - d) || ((k != d) && ((vd at(off + k - 1)) < (vd at(off + k + 1))))
+            down = (k == -d) || ((k != d) && ((vd at(off + k - 1)) < (vd at(off + k + 1))))
             pk = down ifTrue { k + 1 } ifFalse { k - 1 }
             px = (d == 0) ifTrue { 0 } ifFalse { vd at(off + pk) }
             py = px - pk
             { x > px && y > py } whileTrue {
-                x = x - 1
-                y = y - 1
+                x -= 1
+                y -= 1
                 ops push(["=", a at(x)])
             }
             (d > 0) ifTrue {
                 down ifTrue { y = y - 1; ops push(["+", b at(y)]) } ifFalse { x = x - 1; ops push(["-", a at(x)]) }
             }
-            d = d - 1
+            d -= 1
         }
         out = []
         j = ops size - 1
@@ -86,8 +85,8 @@ Diff = Object clone {
         added = 0
         removed = 0
         (lines(a, b)) each { |op|
-            ((op at(0)) == "+") ifTrue { added = added + 1 }
-            ((op at(0)) == "-") ifTrue { removed = removed + 1 }
+            ((op at(0)) == "+") ifTrue { added += 1 }
+            ((op at(0)) == "-") ifTrue { removed += 1 }
         }
         #{"added": added, "removed": removed}
     }
@@ -96,7 +95,7 @@ Diff = Object clone {
     _range(start, count) {
         (count == 1) ifTrue { return (start + 1) toString }
         first = (count == 0) ifTrue { start } ifFalse { start + 1 }
-        first toString + "," + count toString
+        "${first},${count}"
     }
 
     // A unified diff (diff -u / git diff style) with `context` lines around
@@ -104,9 +103,8 @@ Diff = Object clone {
     unified(a, b, fromName = "a", toName = "b", context = 3) {
         ops = lines(a, b)
         changes = []
-        i = 0
-        ops each { |op| ((op at(0)) != "=") ifTrue { changes push(i) }; i = i + 1 }
-        (changes size == 0) ifTrue { return "" }
+        ops each { |op, i| ((op at(0)) != "=") ifTrue { changes push(i) } }
+        (changes isEmpty) ifTrue { return "" }
 
         // group changes whose context overlaps into hunks of op indexes
         hunks = []
@@ -129,8 +127,8 @@ Diff = Object clone {
         ops each { |op|
             aLine push(na)
             bLine push(nb)
-            ((op at(0)) != "+") ifTrue { na = na + 1 }
-            ((op at(0)) != "-") ifTrue { nb = nb + 1 }
+            ((op at(0)) != "+") ifTrue { na += 1 }
+            ((op at(0)) != "-") ifTrue { nb += 1 }
         }
 
         out = "--- " + fromName + "\n+++ " + toName + "\n"
@@ -144,12 +142,12 @@ Diff = Object clone {
             { j <= e } whileTrue {
                 op = ops at(j)
                 kind = op at(0)
-                (kind != "+") ifTrue { ca = ca + 1 }
-                (kind != "-") ifTrue { cb = cb + 1 }
-                body = body + ((kind == "=") ifTrue { " " } ifFalse { kind }) + (op at(1)) + "\n"
-                j = j + 1
+                (kind != "+") ifTrue { ca += 1 }
+                (kind != "-") ifTrue { cb += 1 }
+                body += ((kind == "=") ifTrue { " " } ifFalse { kind }) + (op at(1)) + "\n"
+                j += 1
             }
-            out = out + "@@ -" + (_range(aLine at(s), ca)) + " +" + (_range(bLine at(s), cb)) + " @@\n" + body
+            out += "@@ -" + (_range(aLine at(s), ca)) + " +" + (_range(bLine at(s), cb)) + " @@\n" + body
         }
         out
     }

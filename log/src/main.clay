@@ -78,11 +78,7 @@ Log = Object clone {
             return self
         }
         
-        _line = Date now() toString() + " [" + level upper() + "] "
-        (_prefix != "") ifTrue {
-            _line = _line + _prefix + " "
-        }
-        _line = _line + msg
-        _line println()
+        prefix = (_prefix == "") ifTrue { "" } ifFalse { _prefix + " " }
+        "${Date now} [${level upper}] ${prefix}${msg}" println
     }
 }

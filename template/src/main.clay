@@ -16,7 +16,7 @@ Template = Object clone {
         (data != nil) ifTrue {
             data each { |key, value|
                 placeholder = "{{" + key + "}}"
-                result = result replace(placeholder, value toString())
+                result = result replace(placeholder, value toString)
             }
         }
         result

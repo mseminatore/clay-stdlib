@@ -13,7 +13,7 @@ Match = Object clone {
     _result = nil
 
     value(v) {
-        _m = self clone()
+        _m = self clone
         _m _val = v
         _m _matched = false
         _m _result = nil
@@ -21,7 +21,7 @@ Match = Object clone {
     }
 
     when(pattern, block) {
-        (_matched == false) ifTrue {
+        _matched ifFalse {
             (_val == pattern) ifTrue {
                 _matched = true
                 _result = block(_val)
@@ -31,8 +31,8 @@ Match = Object clone {
     }
 
     whenType(typeName, block) {
-        (_matched == false) ifTrue {
-            (_val type() == typeName) ifTrue {
+        _matched ifFalse {
+            (_val type == typeName) ifTrue {
                 _matched = true
                 _result = block(_val)
             }
@@ -41,7 +41,7 @@ Match = Object clone {
     }
 
     whenPred(pred, block) {
-        (_matched == false) ifTrue {
+        _matched ifFalse {
             (pred(_val) == true) ifTrue {
                 _matched = true
                 _result = block(_val)
@@ -51,7 +51,7 @@ Match = Object clone {
     }
 
     else(block) {
-        (_matched == false) ifTrue {
+        _matched ifFalse {
             _matched = true
             _result = block(_val)
         }

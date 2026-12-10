@@ -4,21 +4,17 @@
 //   import("stdlib/event")
 //
 //   emitter = Emitter new()
-//   emitter on("click", { |data| ("clicked: " + data toString()) println() })
+//   emitter on("click", { |data| "clicked: ${data}" println })
 //   emitter emit("click", "button1")
 //   emitter off("click")
 
 Emitter = Object clone {
     _handlers = nil
 
-    new() {
-        e = self clone
-        e _handlers = Dict clone
-        e
-    }
+    init() { self _handlers = #{} }
 
     on(event, handler) {
-        key = event toString()
+        key = event toString
         _handlers has(key) ifFalse {
             _handlers set(key, [])
         }
@@ -27,12 +23,12 @@ Emitter = Object clone {
     }
 
     off(event) {
-        _handlers remove(event toString())
+        _handlers remove(event toString)
         self
     }
 
     emit(event) {
-        key = event toString()
+        key = event toString
         _handlers has(key) ifTrue {
             _handlers get(key) each { |h| h() }
         }
@@ -40,7 +36,7 @@ Emitter = Object clone {
     }
 
     emitWith(event, data) {
-        key = event toString()
+        key = event toString
         _handlers has(key) ifTrue {
             _handlers get(key) each { |h| h(data) }
         }
@@ -48,7 +44,7 @@ Emitter = Object clone {
     }
 
     once(event, handler) {
-        key = event toString()
+        key = event toString
         _handlers has(key) ifFalse {
             _handlers set(key, [])
         }
@@ -61,7 +57,7 @@ Emitter = Object clone {
     }
 
     removeAll() {
-        _handlers = Dict clone
+        _handlers = #{}
         self
     }
 

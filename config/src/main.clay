@@ -23,36 +23,32 @@ Config = Object clone {
     // { "section1": { "key": "val", ... }, ... }
     parse(str) {
         lines = str split("\n")
-        result = Dict new()
+        result = #{}
         currentSection = ""
-        result set(currentSection, Dict new())
+        result set(currentSection, #{})
 
         lines each { |line|
-            trimmed = line trim()
+            trimmed = line trim
 
             // Skip empty lines and comments
-            skip = (trimmed length() == 0 || trimmed startsWith("#") || trimmed startsWith(";"))
-            (skip == false) ifTrue {
+            skip = trimmed isEmpty || trimmed startsWith("#") || trimmed startsWith(";")
+            skip ifFalse {
                 // Section header
                 (trimmed startsWith("[") && trimmed endsWith("]")) ifTrue {
-                    currentSection = trimmed slice(1, trimmed length() - 1) trim()
-                    (result has(currentSection) == false) ifTrue {
-                        result set(currentSection, Dict new())
+                    currentSection = trimmed slice(1, trimmed length - 1) trim
+                    (result has(currentSection)) ifFalse {
+                        result set(currentSection, #{})
                     }
                 } ifFalse {
                     // Key = value pair
                     eqIdx = trimmed indexOf("=")
                     (eqIdx != -1 && eqIdx > 0) ifTrue {
-                        key = trimmed slice(0, eqIdx) trim()
-                        val = trimmed slice(eqIdx + 1, trimmed length()) trim()
+                        key = trimmed slice(0, eqIdx) trim
+                        val = trimmed slice(eqIdx + 1, trimmed length) trim
 
                         // Strip surrounding quotes
-                        (val length() >= 2) ifTrue {
-                            first = val at(0)
-                            last = val at(val length() - 1)
-                            ((first == "\"" && last == "\"") || (first == "'" && last == "'")) ifTrue {
-                                val = val slice(1, val length() - 1)
-                            }
+                        (val length >= 2 && ((val startsWith("\"") && val endsWith("\"")) || (val startsWith("'") && val endsWith("'")))) ifTrue {
+                            val = val slice(1, val length - 1)
                         }
 
                         section = result get(currentSection)
@@ -79,23 +75,23 @@ Config = Object clone {
 
     // Get all section names
     sections(config) {
-        config keys()
+        config keys
     }
 
     // Merge two configs (second overrides first)
     merge(base, override) {
-        result = Dict new()
-        base keys() each { |section|
-            result set(section, Dict new())
-            base get(section) keys() each { |key|
+        result = #{}
+        base keys each { |section|
+            result set(section, #{})
+            base get(section) keys each { |key|
                 result get(section) set(key, base get(section) get(key))
             }
         }
-        override keys() each { |section|
-            (result has(section) == false) ifTrue {
-                result set(section, Dict new())
+        override keys each { |section|
+            (result has(section)) ifFalse {
+                result set(section, #{})
             }
-            override get(section) keys() each { |key|
+            override get(section) keys each { |key|
                 result get(section) set(key, override get(section) get(key))
             }
         }

@@ -33,22 +33,19 @@ Cli = Object clone {
     underline(s) { _wrap("4", s) }
 
     // Custom ANSI foreground color code (e.g., 33 for yellow)
-    color(s, code) { _wrap(code toString(), s) }
+    color(s, code) { _wrap(code toString, s) }
 
     // Custom ANSI background color code (e.g., 41 for red bg)
-    bg(s, code) { _wrap(code toString(), s) }
+    bg(s, code) { _wrap(code toString, s) }
 
     // Strip ANSI escape sequences from a string
     // State machine: skip from ESC until 'm' is found
     strip(s) {
         result = ""
-        i = 0
         esc = self _esc
         inEsc = false
-        { i < s length() } whileTrue {
-            ch = s at(i)
-            i = i + 1
-            (inEsc) ifTrue {
+        s chars each { |ch|
+            inEsc ifTrue {
                 (ch == "m") ifTrue {
                     inEsc = false
                 }
@@ -56,7 +53,7 @@ Cli = Object clone {
                 (ch == esc) ifTrue {
                     inEsc = true
                 } ifFalse {
-                    result = result + ch
+                    result += ch
                 }
             }
         }

@@ -22,14 +22,10 @@
 Set = Object clone {
     _data = nil
 
-    new() {
-        s = self clone
-        s _data = Dict clone
-        s
-    }
+    init() { self _data = #{} }
 
     from(arr) {
-        s = self new()
+        s = self new
         arr each { |v| s add(v) }
         s
     }
@@ -61,32 +57,31 @@ Set = Object clone {
     }
 
     each(block) {
-        self toArray() each(block)
+        self toArray each(block)
         self
     }
 
     union(other) {
-        result = self new()
-        self toArray() each { |v| result add(v) }
-        other toArray() each { |v| result add(v) }
+        result = self new
+        self toArray each { |v| result add(v) }
+        other toArray each { |v| result add(v) }
         result
     }
 
     intersection(other) {
-        result = self new()
-        self toArray() filter { |v| other contains(v) } each { |v| result add(v) }
+        result = self new
+        self toArray filter { |v| other contains(v) } each { |v| result add(v) }
         result
     }
 
     difference(other) {
-        result = self new()
-        self toArray() reject { |v| other contains(v) } each { |v| result add(v) }
+        result = self new
+        self toArray reject { |v| other contains(v) } each { |v| result add(v) }
         result
     }
 
     toString() {
-        items = self toArray()
-        "Set{" + items join(", ") + "}"
+        "Set{${self toArray join(", ")}}"
     }
 }
 
@@ -94,11 +89,7 @@ Set = Object clone {
 Stack = Object clone {
     _items = nil
 
-    new() {
-        s = self clone
-        s _items = []
-        s
-    }
+    init() { self _items = [] }
 
     push(val) {
         _items append(val)
@@ -126,7 +117,7 @@ Stack = Object clone {
     }
 
     toString() {
-        "Stack" + _items toString()
+        "Stack${_items}"
     }
 }
 
@@ -134,11 +125,7 @@ Stack = Object clone {
 Queue = Object clone {
     _items = nil
 
-    new() {
-        q = self clone
-        q _items = []
-        q
-    }
+    init() { self _items = [] }
 
     enqueue(val) {
         _items append(val)
@@ -166,6 +153,6 @@ Queue = Object clone {
     }
 
     toString() {
-        "Queue" + _items toString()
+        "Queue${_items}"
     }
 }

@@ -20,8 +20,7 @@ Fs = Object clone {
     // "a" + "b" -> "a/b" (no doubled separator)
     _join(dir, name) {
         (dir == "" || dir == ".") ifTrue { return name }
-        last = dir at(dir length - 1)
-        (last == "/" || last == "\\") ifTrue { return dir + name }
+        (dir endsWith("/") || dir endsWith("\\")) ifTrue { return dir + name }
         dir + "/" + name
     }
 
@@ -59,19 +58,19 @@ Fs = Object clone {
             c = pat at(pi)
             (c == "*") ifTrue {
                 // collapse runs of *, then try every split point
-                { pi < pat length && (pat at(pi)) == "*" } whileTrue { pi = pi + 1 }
+                { pi < pat length && (pat at(pi)) == "*" } whileTrue { pi += 1 }
                 (pi == pat length) ifTrue { return true }
                 k = si
                 { k <= s length } whileTrue {
                     (_match(pat, pi, s, k)) ifTrue { return true }
-                    k = k + 1
+                    k += 1
                 }
                 return false
             }
             (si >= s length) ifTrue { return false }
             (c == "?") ifTrue {
-                pi = pi + 1
-                si = si + 1
+                pi += 1
+                si += 1
                 continue
             }
             (c == "[") ifTrue {
@@ -79,13 +78,13 @@ Fs = Object clone {
                 (close > 0) ifTrue {
                     (_inClass(pat slice(pi + 1, close), s at(si))) ifFalse { return false }
                     pi = close + 1
-                    si = si + 1
+                    si += 1
                     continue
                 }
             }
             (c == (s at(si))) ifFalse { return false }
-            pi = pi + 1
-            si = si + 1
+            pi += 1
+            si += 1
         }
         si == s length
     }
@@ -93,11 +92,11 @@ Fs = Object clone {
     // index of the "]" closing a class opened at i, or -1 (then "[" is literal)
     _classEnd(pat, i) {
         j = i + 1
-        ((j < pat length) && ((pat at(j)) == "!" || (pat at(j)) == "^")) ifTrue { j = j + 1 }
-        ((j < pat length) && (pat at(j)) == "]") ifTrue { j = j + 1 }   // []] matches "]"
+        ((j < pat length) && ((pat at(j)) == "!" || (pat at(j)) == "^")) ifTrue { j += 1 }
+        ((j < pat length) && (pat at(j)) == "]") ifTrue { j += 1 }   // []] matches "]"
         { j < pat length } whileTrue {
             ((pat at(j)) == "]") ifTrue { return j }
-            j = j + 1
+            j += 1
         }
         -1
     }
@@ -111,10 +110,10 @@ Fs = Object clone {
             ((i + 2 < cls length) && (cls at(i + 1)) == "-") ifTrue {
                 hi = cls at(i + 2)
                 ((ch byteAt(0)) >= (lo byteAt(0)) && (ch byteAt(0)) <= (hi byteAt(0))) ifTrue { hit = true }
-                i = i + 3
+                i += 3
             } ifFalse {
                 (lo == ch) ifTrue { hit = true }
-                i = i + 1
+                i += 1
             }
         }
         hit != negate
@@ -149,7 +148,7 @@ Fs = Object clone {
             (File isDir(dir)) ifTrue {
                 (File listDir(dir)) each { |name|
                     p = _join(base, name)
-                    ((name startsWith(".")) == false && File isDir(p)) ifTrue {
+                    (!name startsWith(".") && File isDir(p)) ifTrue {
                         _glob(p, segs, i, found)     // one more directory
                     }
                 }
@@ -163,8 +162,8 @@ Fs = Object clone {
         }
         (File isDir(dir)) ifFalse { return nil }
         (File listDir(dir)) each { |name|
-            hidden = (name startsWith(".")) && ((seg startsWith(".")) == false)
-            (hidden == false && match(seg, name)) ifTrue {
+            hidden = name startsWith(".") && !seg startsWith(".")
+            (!hidden && match(seg, name)) ifTrue {
                 _glob(_join(base, name), segs, i + 1, found)
             }
         }

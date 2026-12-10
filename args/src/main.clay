@@ -18,13 +18,11 @@ ArgParser = Object clone {
     _flags = nil
     _options = nil
 
-    new(name, desc) {
-        p = self clone
-        p _name = name
-        p _desc = desc
-        p _flags = Array new()
-        p _options = Array new()
-        p
+    init(name, desc) {
+        self _name = name
+        self _desc = desc
+        self _flags = []
+        self _options = []
     }
 
     flag(name, short, help) {
@@ -40,15 +38,15 @@ ArgParser = Object clone {
     }
 
     parse(args) {
-        result = Dict new()
-        positional = Array new()
+        result = #{}
+        positional = []
 
         // Set defaults
         _flags each { |f| result set(f get("name"), false) }
         _options each { |o| result set(o get("name"), o get("default")) }
 
         i = 0
-        { i < args size() } whileTrue {
+        { i < args size } whileTrue {
             arg = args at(i)
             matched = false
 
@@ -62,11 +60,11 @@ ArgParser = Object clone {
             }
 
             // Check options
-            (matched == false) ifTrue {
+            matched ifFalse {
                 _options each { |o|
                     ((arg == ("--" + o get("name"))) || (arg == ("-" + o get("short")))) ifTrue {
-                        (i + 1 < args size()) ifTrue {
-                            i = i + 1
+                        (i + 1 < args size) ifTrue {
+                            i += 1
                             result set(o get("name"), args at(i))
                             matched = true
                             break
@@ -76,11 +74,11 @@ ArgParser = Object clone {
             }
 
             // Positional
-            (matched == false) ifTrue {
+            matched ifFalse {
                 positional push(arg)
             }
 
-            i = i + 1
+            i += 1
         }
 
         result set("_positional", positional)
@@ -88,13 +86,13 @@ ArgParser = Object clone {
     }
 
     usage() {
-        (_name + " - " + _desc) println()
+        "${_name} - ${_desc}" println
         "Options:" println()
         _flags each { |f|
-            ("  --" + f get("name") + ", -" + f get("short") + "  " + f get("help")) println()
+            "  --${f get("name")}, -${f get("short")}  ${f get("help")}" println
         }
         _options each { |o|
-            ("  --" + o get("name") + ", -" + o get("short") + " <value>  " + o get("help") + " (default: " + o get("default") toString() + ")") println()
+            "  --${o get("name")}, -${o get("short")} <value>  ${o get("help")} (default: ${o get("default")})" println
         }
     }
 }

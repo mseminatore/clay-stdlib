@@ -31,7 +31,7 @@ Toml = Object clone {
         out = []
         _writeTable(dict, "", out)
         text = out join("\n")
-        (text length > 0) ifTrue { text = text + "\n" }
+        (text length > 0) ifTrue { text += "\n" }
         text
     }
 
@@ -39,7 +39,7 @@ Toml = Object clone {
         keys = (dict keys) sort
         keys each { |k|
             v = dict get(k)
-            ((_isTable(v)) == false && (_isTableArray(v)) == false) ifTrue {
+            (!_isTable(v) && !_isTableArray(v)) ifTrue {
                 out push(_key(k) + " = " + (_value(v)))
             }
         }
@@ -64,8 +64,8 @@ Toml = Object clone {
     _isTable(v) { (v type) == "Dict" }
 
     _isTableArray(v) {
-        ((v type) == "Array" && v size > 0) ifFalse { return false }
-        (v filter { |x| (x type) != "Dict" }) size == 0
+        ((v type) == "Array" && !v isEmpty) ifFalse { return false }
+        v all { |x| (x type) == "Dict" }
     }
 
     // A key as written: bare (A-Z a-z 0-9 _ -) when it can be, else quoted
@@ -76,20 +76,16 @@ Toml = Object clone {
 
     _string(s) {
         out = "\""
-        i = 0
-        { i < s length } whileTrue {
-            c = s at(i)
-            b = s byteAt(i)
-            (c == "\"") ifTrue { out = out + "\\\"" } ifFalse {
-            (c == "\\") ifTrue { out = out + "\\\\" } ifFalse {
-            (c == "\n") ifTrue { out = out + "\\n" } ifFalse {
-            (c == "\t") ifTrue { out = out + "\\t" } ifFalse {
-            (c == "\r") ifTrue { out = out + "\\r" } ifFalse {
+        s chars each { |c|
+            b = c byteAt(0)
+            (c == "\"") ifTrue { out += "\\\"" } ifFalse {
+            (c == "\\") ifTrue { out += "\\\\" } ifFalse {
+            (c == "\n") ifTrue { out += "\\n" } ifFalse {
+            (c == "\t") ifTrue { out += "\\t" } ifFalse {
+            (c == "\r") ifTrue { out += "\\r" } ifFalse {
             (b < 32 || b == 127) ifTrue {
-                hex = "0123456789ABCDEF"
-                out = out + "\\u00" + (hex at(b / 16)) + (hex at(b % 16))
-            } ifFalse { out = out + c } } } } } }
-            i = i + 1
+                out += "\\u00" + (b toString(16) upper padLeft(2, "0"))
+            } ifFalse { out += c } } } } } }
         }
         out + "\""
     }
@@ -131,7 +127,7 @@ _TomlParser = Object clone {
     }
 
     _fail(msg) {
-        raise("Toml: line " + (self _ln) toString + ": " + msg)
+        raise("Toml: line ${self _ln}: ${msg}")
     }
 
     _peek() {
@@ -145,7 +141,7 @@ _TomlParser = Object clone {
     _next() {
         c = self _peek
         (c == "\n") ifTrue { self _ln = self _ln + 1 }
-        self _i = self _i + 1
+        self _i += 1
         c
     }
 
@@ -194,11 +190,8 @@ _TomlParser = Object clone {
 
     // --- keys and tables ---
 
-    _isBareChar(c) {
-        (c == "") ifTrue { return false }
-        b = c byteAt(0)
-        (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b == 95 || b == 45
-    }
+    // A-Z a-z 0-9 _ - ("" at the end of the text is not)
+    _isBareChar(c) { c isAlpha || c isDigit || c == "_" || c == "-" }
 
     _simpleKey() {
         c = self _peek
@@ -228,17 +221,15 @@ _TomlParser = Object clone {
     // the table at parts (creating missing ones) below `table`
     _descend(table, parts, count) {
         t = table
-        i = 0
-        { i < count } whileTrue {
+        count times { |i|
             k = parts at(i)
             (t has(k)) ifFalse { t set(k, #{}) }
             v = t get(k)
-            ((v type) == "Array" && v size > 0 && ((v at(v size - 1)) type) == "Dict") ifTrue {
-                v = v at(v size - 1)    // into the latest [[table]]
+            ((v type) == "Array" && !v isEmpty && ((v last) type) == "Dict") ifTrue {
+                v = v last    // into the latest [[table]]
             }
             ((v type) == "Dict") ifFalse { _fail("'" + k + "' is not a table") }
             t = v
-            i = i + 1
         }
         t
     }
@@ -256,7 +247,7 @@ _TomlParser = Object clone {
         }
         // (the end of the line is checked last, so errors report this line)
         parent = _descend(self _root, parts, parts size - 1)
-        last = parts at(parts size - 1)
+        last = parts last
         arrayOf ifTrue {
             (parent has(last)) ifFalse { parent set(last, []) }
             arr = parent get(last)
@@ -284,7 +275,7 @@ _TomlParser = Object clone {
         self _skipSpaces
         v = self _value
         target = _descend(table, parts, parts size - 1)
-        last = parts at(parts size - 1)
+        last = parts last
         (target has(last)) ifTrue { _fail("key '" + (parts join(".")) + "' is defined twice") }
         target set(last, v)
         self _endOfLine
@@ -311,15 +302,12 @@ _TomlParser = Object clone {
 
     _hexValue(h) {
         n = 0
-        i = 0
-        { i < h length } whileTrue {
-            b = h byteAt(i)
-            d = (b >= 48 && b <= 57) ifTrue { b - 48 } ifFalse {
-                (b >= 97 && b <= 102) ifTrue { b - 87 } ifFalse {
-                    (b >= 65 && b <= 70) ifTrue { b - 55 } ifFalse { -1 } } }
+        h bytes each { |b|
+            d = (b between('0', '9')) ifTrue { b - '0' } ifFalse {
+                (b between('a', 'f')) ifTrue { b - 'a' + 10 } ifFalse {
+                    (b between('A', 'F')) ifTrue { b - 'A' + 10 } ifFalse { -1 } } }
             (d < 0) ifTrue { _fail("bad hex digit in '" + h + "'") }
             n = n * 16 + d
-            i = i + 1
         }
         n
     }
@@ -351,7 +339,7 @@ _TomlParser = Object clone {
             len = (c == "u") ifTrue { 4 } ifFalse { 8 }
             h = (self _s) slice(self _i, self _i + len)
             (h length == len) ifFalse { _fail("short \\" + c + " escape") }
-            self _i = self _i + len
+            self _i += len
             return _utf8(_hexValue(h))
         }
         _fail("unknown escape '\\" + c + "'")
@@ -389,7 +377,7 @@ _TomlParser = Object clone {
     }
 
     _multiBasic() {
-        self _i = self _i + 3
+        self _i += 3
         self _skipFirstNewline
         out = ""
         { true } whileTrue {
@@ -397,9 +385,9 @@ _TomlParser = Object clone {
             (_lookingAt("\"\"\"")) ifTrue {
                 // up to two quotes may sit right before the closing three
                 extra = 0
-                { extra < 2 && (_peekAt(3 + extra)) == "\"" } whileTrue { extra = extra + 1 }
-                out = out + ("\"" repeat(extra))
-                self _i = self _i + 3 + extra
+                { extra < 2 && (_peekAt(3 + extra)) == "\"" } whileTrue { extra += 1 }
+                out += ("\"" repeat(extra))
+                self _i += 3 + extra
                 return out
             }
             c = self _next
@@ -409,22 +397,22 @@ _TomlParser = Object clone {
                     // line-ending backslash: drop the newline and leading blanks
                     { (self _peek) == " " || (self _peek) == "\t" || (self _peek) == "\n" || (self _peek) == "\r" } whileTrue { self _next }
                 } ifFalse { out = out + (self _escape) }
-            } ifFalse { out = out + c }
+            } ifFalse { out += c }
         }
     }
 
     _multiLiteral() {
-        self _i = self _i + 3
+        self _i += 3
         self _skipFirstNewline
         start = self _i
-        { (_lookingAt("'''")) == false } whileTrue {
+        { _lookingAt("'''") } whileFalse {
             (self _i >= self _n) ifTrue { _fail("unterminated multi-line string") }
             self _next
         }
         extra = 0
-        { extra < 2 && (_peekAt(3 + extra)) == "'" } whileTrue { extra = extra + 1 }
+        { extra < 2 && (_peekAt(3 + extra)) == "'" } whileTrue { extra += 1 }
         s = (self _s) slice(start, self _i + extra)
-        self _i = self _i + 3 + extra
+        self _i += 3 + extra
         s
     }
 
@@ -455,7 +443,7 @@ _TomlParser = Object clone {
             self _skipSpaces
             v = self _value
             target = _descend(t, parts, parts size - 1)
-            last = parts at(parts size - 1)
+            last = parts last
             (target has(last)) ifTrue { _fail("key '" + last + "' is defined twice") }
             target set(last, v)
             self _skipSpaces
@@ -493,14 +481,12 @@ _TomlParser = Object clone {
             digits = (body slice(2, body length)) replace("_", "")
             (digits == "") ifTrue { _fail("bad number '" + tok + "'") }
             n = 0
-            i = 0
-            { i < digits length } whileTrue {
-                d = _hexValue(digits at(i))
+            digits chars each { |digit|
+                d = _hexValue(digit)
                 (d >= base) ifTrue { _fail("bad digit in '" + tok + "'") }
                 n = n * base + d
-                i = i + 1
             }
-            return neg ifTrue { 0 - n } ifFalse { n }
+            return neg ifTrue { -n } ifFalse { n }
         }
         plain = tok replace("_", "")
         ((body contains("__")) || (body startsWith("_")) || (body endsWith("_"))) ifTrue { _fail("bad number '" + tok + "'") }
@@ -511,11 +497,7 @@ _TomlParser = Object clone {
             }
             return plain toFloat
         }
-        i = 0
-        { i < body length } whileTrue {
-            ((_isDigit(body at(i))) || (body at(i)) == "_") ifFalse { _fail("bad value '" + tok + "'") }
-            i = i + 1
-        }
+        (body chars all { |c| c isDigit || c == "_" }) ifFalse { _fail("bad value '" + tok + "'") }
         ((body length > 1) && (body at(0)) == "0") ifTrue { _fail("leading zeros in '" + tok + "'") }
         plain toInt
     }

@@ -35,9 +35,9 @@ Test = Object clone {
         outer = _suite
         _suite = (outer == "") ifTrue { name } ifFalse { outer + " > " + name }
         (self _indent + self _paint(_bold + _cyan, name)) println
-        _depth = _depth + 1
+        _depth += 1
         err = try { block(); nil } catch { |e| e }
-        _depth = _depth - 1
+        _depth -= 1
         (err != nil) ifTrue { self _fail("(outside a test)", err) }
         _suite = outer
         self
@@ -47,7 +47,7 @@ Test = Object clone {
     it(name, block) {
         err = try { block(); nil } catch { |e| e }
         (err == nil) ifTrue {
-            _passed = _passed + 1
+            _passed += 1
             (self _indent + self _paint(_green, "✓") + " " + self _paint(_dim, name)) println
         } ifFalse {
             (self _indent + self _paint(_red, "✗ " + name)) println
@@ -99,7 +99,7 @@ Test = Object clone {
         "" println
         total = _passed + _failed
         noun = (total == 1) ifTrue { " test, " } ifFalse { " tests, " }
-        summary = total toString + noun + _passed toString + " passed, " + _failed toString + " failed"
+        summary = "${total}${noun}${_passed} passed, ${_failed} failed"
         (self _paint((_failed > 0) ifTrue { _red } ifFalse { _green }, summary)) println
         (_failed > 0) ifTrue {
             "" println
@@ -111,7 +111,7 @@ Test = Object clone {
     }
 
     _fail(name, err) {
-        _failed = _failed + 1
+        _failed += 1
         where = (_suite == "") ifTrue { name } ifFalse { _suite + " > " + name }
         _failures push(where + " - " + self _message(err))
     }

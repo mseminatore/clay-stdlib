@@ -71,8 +71,7 @@ Iter = Object clone {
             pass = true
             stop = false
             ops each { |op, k|
-                kind = op at(0)
-                arg = op at(1)
+                [kind, arg] = op
                 (kind == "map") ifTrue { v = arg(v) }
                 (kind == "filter") ifTrue {
                     (_truthy(arg(v))) ifFalse {

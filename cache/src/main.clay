@@ -10,14 +10,12 @@
 //   cache size()        // => 1
 
 Cache = Object clone {
-  new() {
-    c = self clone
-    c _store = Dict clone
-    c _order = Array new()
-    c _times = Dict clone
-    c _maxSize = 0
-    c _ttl = 0
-    c
+  init() {
+    self _store = #{}
+    self _order = []
+    self _times = #{}
+    self _maxSize = 0
+    self _ttl = 0
   }
 
   maxSize(n) {
@@ -32,7 +30,7 @@ Cache = Object clone {
 
   _isExpired(k) {
     (self _ttl > 0) ifTrue {
-      now = System clock()
+      now = System clock
       stored = self _times get(k)
       ((stored != nil) && ((now - stored) > (self _ttl * 1000)))
     } ifFalse {
@@ -56,14 +54,14 @@ Cache = Object clone {
   set(k, v) {
     (self _store has(k)) ifTrue {
       self _store set(k, v)
-      self _times set(k, System clock())
+      self _times set(k, System clock)
       _touch(k)
     } ifFalse {
-      ((self _maxSize > 0) && (self _store size() >= self _maxSize)) ifTrue {
-        self _evict()
+      ((self _maxSize > 0) && (self _store size >= self _maxSize)) ifTrue {
+        self _evict
       }
       self _store set(k, v)
-      self _times set(k, System clock())
+      self _times set(k, System clock)
       self _order push(k)
     }
     self
@@ -106,14 +104,14 @@ Cache = Object clone {
   }
 
   clear() {
-    _store = Dict clone
-    _order = Array new()
-    _times = Dict clone
+    _store = #{}
+    _order = []
+    _times = #{}
     self
   }
 
   size() {
-    self _store size()
+    self _store size
   }
 
   // The keys, least recently used first (a copy)

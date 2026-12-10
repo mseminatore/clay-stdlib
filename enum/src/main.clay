@@ -35,6 +35,6 @@ Enum = Object clone {
     size() { _size }
 
     toString() {
-        "Enum(" + _names toString() + ")"
+        "Enum(${_names})"
     }
 }

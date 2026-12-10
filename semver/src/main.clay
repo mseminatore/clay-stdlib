@@ -76,10 +76,8 @@ Semver = Object clone {
         (b == "") ifTrue { return -1 }
         pa = a split(".")
         pb = b split(".")
-        i = 0
-        { i < pa size && i < pb size } whileTrue {
-            x = pa at(i)
-            y = pb at(i)
+        (pa zip(pb)) each { |pair|
+            [x, y] = pair
             nx = x isDigit
             ny = y isDigit
             c = 0
@@ -91,7 +89,6 @@ Semver = Object clone {
                 }
             }
             (c != 0) ifTrue { return c }
-            i = i + 1
         }
         _cmpInt(pa size, pb size)
     }
@@ -124,11 +121,11 @@ Semver = Object clone {
     // to x.y.z for "patch"), keeping nothing else
     inc(version, part) {
         v = _v(version)
-        (part == "major") ifTrue { return ((v major) + 1) toString + ".0.0" }
-        (part == "minor") ifTrue { return (v major) toString + "." + ((v minor) + 1) toString + ".0" }
+        (part == "major") ifTrue { return "${v major + 1}.0.0" }
+        (part == "minor") ifTrue { return "${v major}.${v minor + 1}.0" }
         (part == "patch") ifTrue {
             p = ((v prerelease) == "") ifTrue { (v patch) + 1 } ifFalse { v patch }
-            return (v major) toString + "." + (v minor) toString + "." + p toString
+            return "${v major}.${v minor}.${p}"
         }
         raise("Semver inc: part must be \"major\", \"minor\" or \"patch\"")
     }
@@ -159,7 +156,7 @@ Semver = Object clone {
             (wild || stop) ifTrue { stop = true } ifFalse {
                 out setAt(i, _num(p, whole))
             }
-            i = i + 1
+            i += 1
         }
         out
     }
@@ -182,10 +179,7 @@ Semver = Object clone {
         (op == "~" && tok startsWith("~>")) ifTrue { tok = "~" + (tok slice(2, tok length)) }
         rest = (tok slice(op length, tok length)) trim
         p = _partial(rest, whole)
-        maj = p at(0)
-        min = p at(1)
-        pat = p at(2)
-        pre = p at(3)
+        [maj, min, pat, pre] = p
         (maj == nil) ifTrue {
             ((op == "<") || (op == ">")) ifTrue { return [["<", _ver(0, 0, 0, "0")]] }
             return []                                           // anything
@@ -246,7 +240,7 @@ Semver = Object clone {
                 (s split(" ")) each { |t|
                     (t != "") ifTrue {
                         ((t == "<") || (t == "<=") || (t == ">") || (t == ">=") || (t == "=") || (t == "^") || (t == "~")) ifTrue {
-                            pending = pending + t
+                            pending += t
                         } ifFalse {
                             toks push(pending + t)
                             pending = ""
@@ -306,7 +300,7 @@ _SemverVersion = Object clone {
 
     // (self ... so a script's own `major` etc. can't shadow the slots)
     toString() {
-        s = (self major) toString + "." + (self minor) toString + "." + (self patch) toString
+        s = "${self major}.${self minor}.${self patch}"
         ((self prerelease) != "") ifTrue { s = s + "-" + (self prerelease) }
         ((self build) != "") ifTrue { s = s + "+" + (self build) }
         s
