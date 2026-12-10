@@ -1,0 +1,10 @@
+{
+  "name": "stdlib/banner",
+  "version": "0.1.0",
+  "clay": ">=0.3.21",
+  "description": "Terminal frame animation for startup banners",
+  "main": "src/main.clay",
+  "deps": {
+    "stdlib/json": "github.com/mseminatore/clay-stdlib/json"
+  }
+}

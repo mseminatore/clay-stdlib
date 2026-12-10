@@ -6,6 +6,7 @@
 // sub-bricks define the same name.
 
 import("stdlib/args")
+import("stdlib/banner")
 import("stdlib/base64")
 import("stdlib/cache")
 import("stdlib/cli")

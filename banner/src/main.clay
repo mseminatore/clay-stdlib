@@ -1,0 +1,205 @@
+// stdlib/banner -- terminal frame animation, e.g. an opening banner for a CLI
+//
+// Usage:
+//   import("stdlib/banner")
+//
+//   // 1. Plain frames (each frame a multi-line String), one delay for all
+//   Banner play(["line1\nline2", "LINE1\nline2"], 80)
+//
+//   // 2. An ASCII Motion JSON export (ascii-motion.app -> Export -> JSON):
+//   //    per-frame durations and per-cell foreground colors
+//   Banner playFile("banner.json")
+//
+//   // Remap colors: exact "#rrggbb" -> SGR code. Anything not listed is mapped
+//   // to the nearest of the 16 standard terminal colors, so users' terminal
+//   // themes still decide what it finally looks like.
+//   Banner theme(#{"#d2691e": "33"})
+//
+// Plays only when the output is an interactive terminal. When it is piped or
+// redirected, TERM is "dumb", CLAY_NO_ANIMATION is set, or the animation is
+// wider than COLUMNS, it is skipped and just the last frame is printed once,
+// without colors (escape codes are removed from play's frames too), so logs
+// and screen readers get one clean copy.
+//
+// The cursor is hidden while playing and always restored, even if an error
+// is raised part-way through.
+
+import("stdlib/json")
+
+Banner = Object clone {
+    _esc = String chr(27)
+
+    // exact color overrides: "#rrggbb" (lower case) -> SGR code
+    _theme = #{}
+    // the 16 standard terminal colors: [SGR, r, g, b]
+    _ansi = [
+        ["31", 205, 49, 49],   ["32", 13, 188, 121],  ["33", 229, 229, 16],  ["34", 36, 114, 200],
+        ["35", 188, 63, 188],  ["36", 17, 168, 205],  ["37", 229, 229, 229],
+        ["90", 102, 102, 102], ["91", 241, 76, 76],   ["92", 35, 209, 139],  ["93", 245, 245, 67],
+        ["94", 59, 142, 234],  ["95", 214, 112, 214], ["96", 41, 184, 219],  ["97", 255, 255, 255]
+    ]
+    _cache = #{}
+
+    // Escape sequences
+    hideCursor() { "${_esc}[?25l" }
+    showCursor() { "${_esc}[?25h" }
+    clearLine()  { "${_esc}[2K" }
+    up(n)        { "${_esc}[${n}A" }
+
+    theme(map) {
+        _theme = map
+        _cache = #{}
+        self
+    }
+
+    // Should we animate at all? (width: columns the animation needs, or 0)
+    enabled(width) {
+        Console isTerminal ifFalse { return false }
+        (System env("TERM") == "dumb" || System env("CLAY_NO_ANIMATION") != nil) ifTrue { return false }
+        cols = System env("COLUMNS")
+        (cols == nil || !cols isDigit) ifTrue { return true }
+        width <= cols toInt
+    }
+
+    // text without its escape codes (colors, cursor moves)
+    plain(text) { Regex replace(text, _esc + "\\[[0-9;?]*[A-Za-z]", "") }
+
+    // ---- colors -----------------------------------------------------------
+
+    _hex(c) { "0123456789abcdef" indexOf(c) }
+
+    // "#rrggbb" -> SGR code: theme override, else nearest standard color
+    _sgrFor(hex) {
+        h = hex lower
+        found = _cache get(h)
+        (found != nil) ifTrue { return found }
+        sgr = _theme get(h)
+        (sgr == nil) ifTrue {
+            r = _hex(h at(1)) * 16 + _hex(h at(2))
+            g = _hex(h at(3)) * 16 + _hex(h at(4))
+            b = _hex(h at(5)) * 16 + _hex(h at(6))
+            nearest = _ansi minBy { |c|
+                [dr, dg, db] = [c at(1) - r, c at(2) - g, c at(3) - b]
+                dr * dr + dg * dg + db * db
+            }
+            sgr = nearest first
+        }
+        _cache set(h, sgr)
+        sgr
+    }
+
+    // ---- drawing ----------------------------------------------------------
+
+    // Draw one frame in place. prevHeight > 0: first move up over the previous
+    // frame. The whole frame is built as one string and written with a single
+    // print, so the terminal never shows a half-drawn frame. Frames shorter than
+    // height are padded with blank lines, so every frame covers the same rows.
+    _draw(frame, prevHeight, height) {
+        out = (prevHeight > 0) ifTrue { "\r" + up(prevHeight) } ifFalse { "" }
+        lines = frame lines
+        lines each { |line| out += clearLine + line + "\n" }
+        (height - lines size) times { out += clearLine + "\n" }
+        Console print(out)
+    }
+
+    // Play pre-built frames (Array of Strings) with one duration (ms) per frame.
+    _run(frames, durations) {
+        height = (frames map { |f| f lines size }) max
+        drawn = 0
+        Console print(hideCursor)
+        try {
+            frames each { |frame, i|
+                _draw(frame, drawn, height)
+                drawn = height
+                (i < frames size - 1) ifTrue { System sleep(durations at(i)) }
+            }
+        } finally {
+            Console print(showCursor)
+        }
+        self
+    }
+
+    // Play an Array of frames, delayMs apart. Returns self.
+    play(frames, delayMs) {
+        frames isEmpty ifTrue { return self }
+        enabled(0) ifFalse {
+            Console print(plain(frames last) + "\n")
+            return self
+        }
+        _run(frames, frames map { |f| delayMs })
+    }
+
+    // ---- ASCII Motion JSON files -----------------------------------------
+
+    // a frame's lines, from either export style (Array of lines, or one String)
+    _linesOf(frame) {
+        c = frame get("content", "")
+        c isA(String) ifTrue { c lines } ifFalse { c }
+    }
+
+    // a color map, from either export style (an object, or a JSON string of one)
+    _fgOf(frame) {
+        fg = (frame get("colors") ?? #{}) get("foreground")
+        (fg == nil) ifTrue { return #{} }
+        fg isA(String) ifTrue { Json parse(fg) } ifFalse { fg }
+    }
+
+    // Render one frame to a String. With color: each run of same-colored cells
+    // is wrapped once in its escape codes (spaces never split a run).
+    _render(frame, rows, color) {
+        lines = _linesOf(frame)
+        fg = color ifTrue { _fgOf(frame) } ifFalse { #{} }
+        out = []
+        rows times { |y|
+            line = lines at(y) ?? ""
+            text = ""
+            run = ""
+            cur = nil
+            line length times { |x|
+                ch = line at(x)
+                sgr = cur
+                (ch != " " && color) ifTrue {
+                    hex = fg get("${x},${y}")
+                    sgr = (hex == nil) ifTrue { "0" } ifFalse { _sgrFor(hex) }
+                }
+                (sgr != cur) ifTrue {
+                    text += _paint(run, cur)
+                    run = ""
+                    cur = sgr
+                }
+                run += ch
+            }
+            out push(text + _paint(run, cur))
+        }
+        out join("\n")
+    }
+
+    _paint(run, sgr) {
+        (sgr == nil || sgr == "0" || run isEmpty) ifTrue { return run }
+        "${_esc}[${sgr}m${run}${_esc}[0m"
+    }
+
+    // Play an ASCII Motion export that is already parsed (a Dict)
+    playAnimation(anim) {
+        frames = anim get("frames")
+        frames isEmpty ifTrue { return self }
+        canvas = anim get("canvas")
+        rows = canvas get("height")
+
+        enabled(canvas get("width")) ifFalse {
+            // plain, uncolored, no trailing spaces, no blank rows above or below
+            lines = (_render(frames last, rows, false) lines) map { |l| l trimRight }
+            { !lines isEmpty && lines first isEmpty } whileTrue { lines shift }
+            { !lines isEmpty && lines last isEmpty } whileTrue { lines pop }
+            Console print(lines join("\n") + "\n")
+            return self
+        }
+        rendered = frames map { |f| _render(f, rows, true) }
+        _run(rendered, frames map { |f| f get("duration", 100) })
+    }
+
+    // Load an ASCII Motion JSON export and play it
+    playFile(path) {
+        playAnimation(Json parse(File read(path)))
+    }
+}

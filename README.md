@@ -31,6 +31,7 @@ import("stdlib/collections")
 | Brick | Description |
 |-------|-------------|
 | [args](args/) | CLI argument parsing |
+| [banner](banner/) | Terminal frame animation (startup banners); plays ASCII Motion JSON exports |
 | [base64](base64/) | Base64 encoding and decoding |
 | [cache](cache/) | In-memory LRU/TTL key-value cache |
 | [cli](cli/) | ANSI terminal colors and styles for CLI tools |

@@ -5,6 +5,7 @@
   "description": "Clay standard library -- common utilities in one import",
   "main": "src/main.clay",
   "deps": {
+    "stdlib/banner": "github.com/mseminatore/clay-stdlib/banner",
     "stdlib/collections": "github.com/mseminatore/clay-stdlib/collections",
     "stdlib/functional": "github.com/mseminatore/clay-stdlib/functional",
     "stdlib/format": "github.com/mseminatore/clay-stdlib/format",
