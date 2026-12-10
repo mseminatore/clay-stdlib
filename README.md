@@ -58,6 +58,7 @@ import("stdlib/collections")
 | [url](url/) | URL parsing, building, and percent encoding |
 | [uuid](uuid/) | UUID v4 generation |
 | [validate](validate/) | Schema validation for Dicts |
+| [zen](zen/) | The Zen of Clay (`import("stdlib/zen")` prints it; not part of `import("stdlib")`) |
 
 HTTP serving, routing and the ORM live in [clay-web](https://github.com/mseminatore/clay-web)
 (`import("web/router")` and so on), which also ships with Clay.

@@ -1,6 +1,7 @@
 // stdlib -- the Clay standard library
 //
-// import("stdlib") loads every sub-brick; import("stdlib/<name>") loads one.
+// import("stdlib") loads every sub-brick but zen (it prints when imported);
+// import("stdlib/<name>") loads one.
 // Each defines its own globals (Json, Markdown, ArgParser, ...), and no two
 // sub-bricks define the same name.
 
