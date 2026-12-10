@@ -34,18 +34,22 @@ Set = Object clone {
         s
     }
 
+    // The Dict key for a member: strings and other values apart, so that
+    // 1 and "1" are different members
+    _key(val) { (val isA(String)) ifTrue { "s:" + val } ifFalse { "v:" + val toString } }
+
     add(val) {
-        _data set(val toString(), val)
+        _data set(_key(val), val)
         self
     }
 
     remove(val) {
-        _data remove(val toString())
+        _data remove(_key(val))
         self
     }
 
     contains(val) {
-        _data has(val toString())
+        _data has(_key(val))
     }
 
     size() {

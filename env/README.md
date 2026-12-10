@@ -47,7 +47,7 @@ allVars = Env all   // Dict of all loaded variables
 |--------|-------------|
 | `load(path)` | Load a `.env` file, returns Dict of parsed variables |
 | `get(name, default)` | Get a variable with fallback (checks loaded vars, then system env) |
-| `require(name)` | Get a variable, exit with error if not set |
+| `require(name)` | Get a variable; raises an error if it is not set |
 | `has(name)` | Check if a variable is set |
 | `all()` | Return Dict of all loaded variables |
 

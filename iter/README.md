@@ -11,16 +11,21 @@ import("stdlib/iter")
 ## Creating iterators
 
 ```clay
-// From an array
+// From an array, or anything else with an each method (a Range, a Set, ...)
 Iter from([1, 2, 3, 4, 5])
+Iter from(1..5)
 
-// From a range
+// From the integers 1 to 9 (the end is not included), made as they are read
 Iter range(1, 10)
 ```
 
 ## Transforms
 
-Transforms are lazy -- they don't execute until a consumer is called.
+Transforms are lazy: they don't run until a consumer is called. Then each item
+goes through every step before the next is read, and reading stops as soon as a
+`take` is full or `first` has its item, so a pipeline over a huge range only
+does the work its result needs. `filter` keeps items whose result is truthy (not
+`nil`, `false` or `0`).
 
 ```clay
 Iter from([1, 2, 3, 4, 5])
@@ -51,8 +56,8 @@ Iter from([1, 2, 3]) each { |x| x println() }          // prints 1, 2, 3
 
 | Method | Type | Description |
 |--------|------|-------------|
-| `from(arr)` | Source | Create from array |
-| `range(start, end)` | Source | Create from numeric range |
+| `from(items)` | Source | Create from an array or anything with `each` |
+| `range(start, end)` | Source | The integers from `start` up to `end` (not included) |
 | `map(fn)` | Transform | Apply function to each element |
 | `filter(fn)` | Transform | Keep elements matching predicate |
 | `take(n)` | Transform | Limit to first n elements |

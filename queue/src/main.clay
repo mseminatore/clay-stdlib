@@ -20,7 +20,7 @@ JobQueue = Object clone {
 
   push(type, payload) {
     now = Date now() toString()
-    self _db exec("INSERT INTO " + self _table + " (type, payload, status, created_at, updated_at) VALUES ('" + type + "', '" + payload + "', 'pending', '" + now + "', '" + now + "')")
+    self _db exec("INSERT INTO " + self _table + " (type, payload, status, created_at, updated_at) VALUES ('" + _quote(type) + "', '" + _quote(payload) + "', 'pending', '" + now + "', '" + now + "')")
   }
 
   pop() {
@@ -41,8 +41,11 @@ JobQueue = Object clone {
 
   fail(job, reason) {
     now = Date now() toString()
-    self _db exec("UPDATE " + self _table + " SET status = 'failed', payload = '" + reason + "', updated_at = '" + now + "' WHERE id = " + job get("id") toString())
+    self _db exec("UPDATE " + self _table + " SET status = 'failed', payload = '" + _quote(reason) + "', updated_at = '" + now + "' WHERE id = " + job get("id") toString())
   }
+
+  // a value for inside '...' in SQL
+  _quote(v) { self _db escape(v toString) }
 
   _count(where) {
     rows = self _db query("SELECT COUNT(*) AS cnt FROM " + self _table + where)

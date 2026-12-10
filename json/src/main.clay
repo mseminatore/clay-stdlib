@@ -1,271 +1,315 @@
-// stdlib/json -- JSON stringify and parse for Clay
+// stdlib/json -- JSON parse and stringify for Clay (RFC 8259)
 //
 // Usage:
 //   import("stdlib/json")
 //
-//   Json stringify(Dict new() set("name", "Clay") set("age", 1))
-//   // => {"name":"Clay","age":1}
+//   Json stringify(#{name: "Clay", tags: ["fast", "fun"]})
+//   // => {"name":"Clay","tags":["fast","fun"]}
 //
-//   Json parse("{\"name\":\"Clay\",\"age\":1}")
-//   // => Dict with name="Clay", age=1
+//   Json parse("{\"name\": \"Clay\", \"age\": 1}")
+//   // => Dict with name "Clay", age 1
 //
 //   Json prettyPrint(dict)
-//   // => formatted with indentation
+//   // => the same, indented by two spaces
+//
+// null <-> nil, true/false <-> Booleans, numbers <-> Numbers (integers stay
+// integers; a fraction or exponent, or an integer beyond 62 bits, gives a
+// float), strings <-> Strings (UTF-8; \uXXXX escapes are decoded), arrays <->
+// Arrays, objects <-> Dicts (keys keep their order).
+//
+// parse raises on anything that is not exactly one JSON value (with
+// surrounding whitespace), saying what it found and the line and column.
+// stringify raises for a value JSON has no form for (an object, a block);
+// a float that is inf or nan becomes null, as in JavaScript.
 
 Json = Object clone {
-    _result = "null"
-    _src = ""
-    _pos = 0
-    _len = 0
-    _ch = ""
-    _done = false
+    _maxDepth = 512     // nesting deeper than this is refused, not a crash
 
-    // --- Stringify ---
+    // --- stringify ---
 
-    stringify(val) {
-        _encode(val)
-    }
+    // Compact: no spaces or line breaks
+    stringify(val) { _encode(val, nil, "") }
 
-    _encode(val) {
-        t = val type()
-        (t == "Nil") ifTrue { _result = "null" }
-        (t == "Number") ifTrue { _result = val toString() }
-        (t == "Boolean") ifTrue { _result = val toString() }
-        (t == "String") ifTrue { _result = _encodeString(val) }
-        (t == "Array") ifTrue { _result = _encodeArray(val) }
-        (t == "Dict") ifTrue { _result = _encodeDict(val) }
-        _result
-    }
+    // Indented by two spaces, one element or entry per line
+    prettyPrint(val) { _encode(val, "  ", "") }
 
-    _encodeString(s) {
-        escaped = s replace("\\", "\\\\")
-        escaped = escaped replace("\"", "\\\"")
-        "\"" + escaped + "\""
-    }
-
-    _encodeArray(arr) {
-        parts = []
-        arr each { |item|
-            parts append(_encode(item))
+    _encode(val, indent, pad) {
+        (val == nil) ifTrue { return "null" }
+        (val == true || val == false) ifTrue { return val toString }
+        (val isA(String)) ifTrue { return _quote(val) }
+        (val isA(Number)) ifTrue {
+            // inf and nan have no JSON form: inf - inf and nan - nan are nan
+            (val isFloat && (val - val) != 0) ifTrue { return "null" }
+            return val toString
         }
-        "[" + parts join(", ") + "]"
-    }
-
-    _encodeDict(dict) {
-        parts = []
-        dict keys() each { |k|
-            parts append(_encodeString(k) + ": " + _encode(dict get(k)))
+        (val isA(Array)) ifTrue {
+            parts = val map { |v| _encode(v, indent, (indent == nil) ifTrue { "" } ifFalse { pad + indent }) }
+            return _wrap("[", parts, "]", indent, pad)
         }
-        "{" + parts join(", ") + "}"
-    }
-
-    // --- Pretty print ---
-
-    prettyPrint(val) {
-        _pretty(val, 0)
-    }
-
-    _pretty(val, depth) {
-        t = val type()
-        _result = _encode(val)
-        (t == "Dict") ifTrue { _result = _prettyDict(val, depth) }
-        (t == "Array") ifTrue { _result = _prettyArray(val, depth) }
-        _result
-    }
-
-    _indent(depth) {
-        result = ""
-        i = 0
-        { i < depth } whileTrue {
-            result = result + "  "
-            i = i + 1
+        (val isA(Dict)) ifTrue {
+            inner = (indent == nil) ifTrue { "" } ifFalse { pad + indent }
+            colon = (indent == nil) ifTrue { ":" } ifFalse { ": " }
+            parts = val keys map { |k| _quote(k) + colon + _encode(val get(k), indent, inner) }
+            return _wrap("{", parts, "}", indent, pad)
         }
-        result
+        raise("Json stringify: cannot encode a value of type ${val type}")
     }
 
-    _prettyDict(dict, depth) {
-        keys = dict keys()
-        result = "{}"
-        (keys size() > 0) ifTrue {
-            parts = []
-            pad = _indent(depth + 1)
-            keys each { |k|
-                parts append(pad + _encodeString(k) + ": " + _pretty(dict get(k), depth + 1))
+    _wrap(open, parts, close, indent, pad) {
+        (parts isEmpty) ifTrue { return open + close }
+        (indent == nil) ifTrue { return open + (parts join(",")) + close }
+        inner = pad + indent
+        "${open}\n${inner}${parts join(",\n" + inner)}\n${pad}${close}"
+    }
+
+    // A JSON string literal: ", \ and control characters escaped; other
+    // bytes (UTF-8 text included) as they are
+    _quote(s) {
+        b = s bytes
+        (b any { |c| c < 32 || c == '"' || c == '\\' }) ifFalse { return "\"${s}\"" }
+        out = ['"']
+        b each { |c|
+            (c == '"' || c == '\\') ifTrue {
+                out push('\\')
+                out push(c)
+                continue
             }
-            result = "{\n" + parts join(",\n") + "\n" + _indent(depth) + "}"
-        }
-        result
-    }
-
-    _prettyArray(arr, depth) {
-        result = "[]"
-        (arr size() > 0) ifTrue {
-            parts = []
-            pad = _indent(depth + 1)
-            arr each { |item|
-                parts append(pad + _pretty(item, depth + 1))
+            (c >= 32) ifTrue {
+                out push(c)
+                continue
             }
-            result = "[\n" + parts join(",\n") + "\n" + _indent(depth) + "]"
+            short = _shortEscapes get(c toString)
+            (short != nil) ifTrue {
+                out push('\\')
+                out push(short)
+            } ifFalse {
+                ("\\u00" + (c toString(16) padLeft(2, "0"))) bytes each { |x| out push(x) }
+            }
         }
-        result
+        out push('"')
+        String fromBytes(out)
     }
 
-    // --- Parse ---
+    // control byte -> the letter of its short escape
+    _shortEscapes = #{"8": 'b', "9": 't', "10": 'n', "12": 'f', "13": 'r'}
 
+    // --- parse ---
+
+    // One JSON value from a String; raises on anything else
     parse(str) {
-        _src = str
-        _pos = 0
-        _len = str length()
-        self _skipWhitespace()
-        result = self _parseValue()
-        result
+        (str isA(String)) ifFalse { raise("Json parse: expected a String, got a ${str type}") }
+        r = self clone       // the parse's own state, so parses can nest or interleave
+        r _s = str
+        r _b = str bytes
+        r _n = r _b size
+        r _i = 0
+        v = r _value(0)
+        r _ws
+        (r _i < r _n) ifTrue { r _fail("unexpected text after the value") }
+        v
     }
 
-    _peek() {
-        _ch = ""
-        (_pos < _len) ifTrue { _ch = _src at(_pos) }
-        _ch
+    _fail(msg) {
+        before = _s slice(0, _i)
+        line = (before count("\n")) + 1
+        col = _i - (before lastIndexOf("\n"))
+        raise("Json parse: ${msg} at line ${line}, column ${col}")
     }
 
-    _advance() {
-        _ch = self _peek()
-        _pos = _pos + 1
-        _ch
+    // the byte at the current position, or -1 at the end
+    _peek() { (_i < _n) ifTrue { _b at(_i) } ifFalse { -1 } }
+
+    _ws() {
+        { _i < _n && _isSpace(_b at(_i)) } whileTrue { _i += 1 }
     }
 
-    _skipWhitespace() {
-        self _skipWs()
+    _isSpace(c) { c == ' ' || c == '\n' || c == '\r' || c == '\t' }
+
+    _value(depth) {
+        _ws
+        c = _peek
+        (c == '"') ifTrue { return _string }
+        (c == '{') ifTrue { return _object(depth) }
+        (c == '[') ifTrue { return _array(depth) }
+        (c == '-' || (c >= '0' && c <= '9')) ifTrue { return _number }
+        (c == 't') ifTrue { return _word("true", true) }
+        (c == 'f') ifTrue { return _word("false", false) }
+        (c == 'n') ifTrue { return _word("null", nil) }
+        _fail(_unexpected(c))
     }
 
-    _parseValue() {
-        self _skipWs()
-        _ch = self _peek()
-        _result = nil
-        (_ch == "\"") ifTrue { _result = self _parseString() }
-        (_ch == "{" && _result == nil) ifTrue { _result = self _parseObject() }
-        (_ch == "[" && _result == nil) ifTrue { _result = self _parseArray() }
-        (_ch == "t" && _result == nil) ifTrue { _result = _parseLiteral("true", true) }
-        (_ch == "f" && _result == nil) ifTrue { _result = _parseLiteral("false", false) }
-        (_ch == "n" && _result == nil) ifTrue { _result = _parseLiteral("null", nil) }
-        (("0123456789-" contains(_ch)) && _result == nil) ifTrue {
-            _result = self _parseNumber()
+    _unexpected(c) {
+        (c < 0) ifTrue { return "unexpected end of input" }
+        (c < 32 || c > 126) ifTrue { return "unexpected byte ${c}" }
+        "unexpected '${String chr(c)}'"
+    }
+
+    _word(w, v) {
+        ((_s slice(_i, _i + w length)) == w) ifFalse { _fail(_unexpected(_peek)) }
+        _i += w length
+        v
+    }
+
+    _object(depth) {
+        (depth >= _maxDepth) ifTrue { _fail("nested too deeply") }
+        _i += 1
+        d = #{}
+        _ws
+        (_peek == '}') ifTrue {
+            _i += 1
+            return d
         }
-        _result
-    }
-
-    _skipWs() {
-        _done = false
-        { _done == false && _pos < _len } whileTrue {
-            _ch = _src at(_pos)
-            (_ch == " " || _ch == "\n" || _ch == "\r" || _ch == "\t") ifTrue {
-                _pos = _pos + 1
+        { true } whileTrue {
+            _ws
+            (_peek == '"') ifFalse { _fail("expected a string key, " + _unexpected(_peek)) }
+            k = _string
+            _ws
+            (_peek == ':') ifFalse { _fail("expected ':', " + _unexpected(_peek)) }
+            _i += 1
+            d set(k, _value(depth + 1))
+            _ws
+            c = _peek
+            (c == '}') ifTrue {
+                _i += 1
+                return d
             }
-            (!(_ch == " " || _ch == "\n" || _ch == "\r" || _ch == "\t")) ifTrue {
-                _done = true
-            }
+            (c == ',') ifFalse { _fail("expected ',' or '}', " + _unexpected(c)) }
+            _i += 1
         }
     }
 
-    _parseString() {
-        self _advance()  // skip opening "
-        _result = ""
-        _done = false
-        { _done == false && _pos < _len } whileTrue {
-            _ch = self _advance()
-            (_ch == "\"") ifTrue { _done = true }
-            (_ch != "\"" && _ch == "\\") ifTrue {
-                _ch = self _advance()
-                (_ch == "n") ifTrue { _ch = "\n" }
-                (_ch == "t") ifTrue { _ch = "\t" }
-                (_ch == "r") ifTrue { _ch = "\r" }
-                _result = _result + _ch
-            }
-            (_ch != "\"" && _ch != "\\") ifTrue {
-                _result = _result + _ch
-            }
+    _array(depth) {
+        (depth >= _maxDepth) ifTrue { _fail("nested too deeply") }
+        _i += 1
+        a = []
+        _ws
+        (_peek == ']') ifTrue {
+            _i += 1
+            return a
         }
-        _result
-    }
-
-    _parseNumber() {
-        _start = _pos
-        _isFloat = false
-        _digits = "0123456789"
-        (self _peek() == "-") ifTrue { _pos = _pos + 1 }
-        _done = false
-        { _done == false && _pos < _len } whileTrue {
-            _ch = _src at(_pos)
-            (_digits contains(_ch)) ifTrue { _pos = _pos + 1 }
-            (!(_digits contains(_ch)) && _ch == "." && _isFloat == false) ifTrue {
-                _isFloat = true
-                _pos = _pos + 1
+        { true } whileTrue {
+            a push(_value(depth + 1))
+            _ws
+            c = _peek
+            (c == ']') ifTrue {
+                _i += 1
+                return a
             }
-            (!(_digits contains(_ch)) && _ch != ".") ifTrue {
-                _done = true
-            }
-            (!(_digits contains(_ch)) && _ch == "." && _isFloat == true) ifTrue {
-                _done = true
-            }
+            (c == ',') ifFalse { _fail("expected ',' or ']', " + _unexpected(c)) }
+            _i += 1
         }
-        _numStr = _src slice(_start, _pos)
-        _result = _numStr toInt()
-        (_isFloat == true) ifTrue { _result = _numStr toFloat() }
-        _result
     }
 
-    _parseArray() {
-        self _advance()  // skip [
-        _fillArray([])
-    }
-
-    _fillArray(arr) {
-        self _skipWs()
-        (self _peek() != "]") ifTrue {
-            arr append(self _parseValue())
-            self _skipWs()
-            { self _peek() == "," } whileTrue {
-                self _advance()  // skip ,
-                arr append(self _parseValue())
-                self _skipWs()
+    // At the opening quote. Runs without escapes are taken as slices.
+    _string() {
+        _i += 1
+        parts = []
+        start = _i
+        { true } whileTrue {
+            (_i >= _n) ifTrue { _fail("unterminated string") }
+            c = _b at(_i)
+            (c == '"') ifTrue {
+                parts push(_s slice(start, _i))
+                _i += 1
+                return parts join("")
             }
-        }
-        self _advance()  // skip ]
-        arr
-    }
-
-    _parseObject() {
-        self _advance()  // skip {
-        _fillObject(Dict new())
-    }
-
-    _fillObject(dict) {
-        self _skipWs()
-        (self _peek() != "}") ifTrue {
-            _addKV(dict)
-            self _skipWs()
-            { self _peek() == "," } whileTrue {
-                self _advance()  // skip ,
-                _addKV(dict)
-                self _skipWs()
+            (c == '\\') ifTrue {
+                parts push(_s slice(start, _i))
+                parts push(_escape)
+                start = _i
+                continue
             }
+            (c < 32) ifTrue { _fail("control character in a string (escape it)") }
+            _i += 1
         }
-        self _advance()  // skip }
-        dict
     }
 
-    _addKV(dict) {
-        self _skipWs()
-        _setKV(dict, self _parseString())
+    // At a backslash: the text it stands for
+    _escape() {
+        _i += 1
+        c = _peek
+        _i += 1
+        (c == '"') ifTrue { return "\"" }
+        (c == '\\') ifTrue { return "\\" }
+        (c == '/') ifTrue { return "/" }
+        (c == 'n') ifTrue { return "\n" }
+        (c == 't') ifTrue { return "\t" }
+        (c == 'r') ifTrue { return "\r" }
+        (c == 'b') ifTrue { return String chr(8) }
+        (c == 'f') ifTrue { return String chr(12) }
+        (c == 'u') ifTrue {
+            cp = _hex4
+            // a surrogate pair is one code point; a lone surrogate is U+FFFD
+            (cp >= 0xD800 && cp <= 0xDBFF) ifTrue {
+                lo = -1
+                ((_s slice(_i, _i + 2)) == "\\u") ifTrue {
+                    save = _i
+                    _i += 2
+                    lo = _hex4
+                    (lo >= 0xDC00 && lo <= 0xDFFF) ifFalse {
+                        _i = save
+                        lo = -1
+                    }
+                }
+                cp = (lo < 0) ifTrue { 0xFFFD } ifFalse { 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00) }
+            } ifFalse {
+                (cp >= 0xDC00 && cp <= 0xDFFF) ifTrue { cp = 0xFFFD }
+            }
+            return _utf8(cp)
+        }
+        _i -= 2
+        _fail("bad escape in a string")
     }
 
-    _setKV(dict, key) {
-        self _skipWs()
-        self _advance()  // skip :
-        dict set(key, self _parseValue())
+    _hex4() {
+        cp = 0
+        4 times {
+            c = _peek
+            d = (c >= '0' && c <= '9') ifTrue { c - '0' } ifFalse {
+                (c >= 'a' && c <= 'f') ifTrue { c - 'a' + 10 } ifFalse {
+                    (c >= 'A' && c <= 'F') ifTrue { c - 'A' + 10 } ifFalse { -1 } } }
+            (d < 0) ifTrue { _fail("bad \\u escape (four hex digits expected)") }
+            cp = cp * 16 + d
+            _i += 1
+        }
+        cp
     }
 
-    _parseLiteral(expected, value) {
-        _pos = _pos + expected length()
-        value
+    // UTF-8 bytes for a code point
+    _utf8(cp) {
+        (cp < 0x80) ifTrue { return String chr(cp) }
+        (cp < 0x800) ifTrue { return String fromBytes([0xC0 | (cp >> 6), 0x80 | (cp & 63)]) }
+        (cp < 0x10000) ifTrue {
+            return String fromBytes([0xE0 | (cp >> 12), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63)])
+        }
+        String fromBytes([0xF0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63)])
+    }
+
+    // -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?
+    _number() {
+        start = _i
+        (_peek == '-') ifTrue { _i += 1 }
+        (_peek == '0') ifTrue { _i += 1 } ifFalse { _digits }
+        isFloat = false
+        (_peek == '.') ifTrue {
+            isFloat = true
+            _i += 1
+            _digits
+        }
+        (_peek == 'e' || _peek == 'E') ifTrue {
+            isFloat = true
+            _i += 1
+            (_peek == '+' || _peek == '-') ifTrue { _i += 1 }
+            _digits
+        }
+        text = _s slice(start, _i)
+        isFloat ifTrue { return text toFloat }
+        try { text toInt } catch { |e| text toFloat }   // beyond 62 bits
+    }
+
+    _digits() {
+        from = _i
+        { _i < _n && (_b at(_i)) between('0', '9') } whileTrue { _i += 1 }
+        (_i == from) ifTrue { _fail("bad number: digit expected, " + _unexpected(_peek)) }
     }
 }

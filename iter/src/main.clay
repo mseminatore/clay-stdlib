@@ -11,137 +11,146 @@
 //
 //   Iter from([1,2,3]) reduce(0, { |acc, x| acc + x })
 //   // => 6
+//
+// map, filter, take and skip only record a step; nothing runs until a
+// consumer (toArray, reduce, each, first, count) asks for items. Then each
+// item goes through every step before the next is read, and reading stops
+// as soon as a take is full or first has its item, so
+// Iter range(0, 1000000000) filter { |x| x % 7 == 0 } take(3) toArray
+// looks at 15 numbers, not a billion.
 
 Iter = Object clone {
-    _items = []
-    _ops = []
+    _items = nil     // the source: anything with each (Array, Range, ...)
+    _start = 0       // or, when _items is nil, the integers _start up to _end
+    _end = 0
+    _ops = []        // the steps, in order: [kind, block or count]
 
-    from(arr) {
-        _it = self clone()
-        _it _items = arr
-        _it _ops = []
-        _it
+    // An iterator over anything with an each method (an Array, a Range, ...)
+    from(items) {
+        it = self clone
+        it _items = items
+        it _ops = []
+        it
     }
 
+    // The integers from start up to end (not included), made as they are read
     range(start, end) {
-        _arr = []
-        _i = start
-        { _i < end } whileTrue {
-            _arr append(_i)
-            _i = _i + 1
+        it = self clone
+        it _items = nil
+        it _start = start
+        it _end = end
+        it _ops = []
+        it
+    }
+
+    _with(op) {
+        it = self clone
+        it _ops = _ops + [op]
+        it
+    }
+
+    map(fn) { _with(["map", fn]) }
+
+    // Keeps the items for which fn's result is truthy (not nil, false or 0)
+    filter(fn) { _with(["filter", fn]) }
+
+    take(n) { _with(["take", n]) }
+
+    skip(n) { _with(["skip", n]) }
+
+    // Run the pipeline: every item that comes out of the steps goes to sink,
+    // until the source ends, a take is full, or sink returns false
+    _run(sink) {
+        ops = _ops
+        counts = ops map { 0 }
+        // nothing at all comes out of a take(0) (or less)
+        (ops any { |op| op at(0) == "take" && op at(1) <= 0 }) ifTrue { return nil }
+        // one item through the steps; true when the run should stop
+        feed = { |item|
+            v = item
+            pass = true
+            stop = false
+            ops each { |op, k|
+                kind = op at(0)
+                arg = op at(1)
+                (kind == "map") ifTrue { v = arg(v) }
+                (kind == "filter") ifTrue {
+                    (_truthy(arg(v))) ifFalse {
+                        pass = false
+                        break
+                    }
+                }
+                (kind == "skip") ifTrue {
+                    ((counts at(k)) < arg) ifTrue {
+                        counts setAt(k, (counts at(k)) + 1)
+                        pass = false
+                        break
+                    }
+                }
+                (kind == "take") ifTrue {
+                    counts setAt(k, (counts at(k)) + 1)
+                    ((counts at(k)) >= arg) ifTrue { stop = true }
+                }
+            }
+            (pass && (sink(v)) == false) ifTrue { stop = true }
+            stop
         }
-        _it = self clone()
-        _it _items = _arr
-        _it _ops = []
-        _it
+        (_items == nil) ifTrue {
+            i = _start
+            { i < _end } whileTrue {
+                (feed(i)) ifTrue { break }
+                i += 1
+            }
+        } ifFalse {
+            _items each { |x| (feed(x)) ifTrue { break } }
+        }
+        nil
     }
 
-    _copyOps() {
-        _new = []
-        _ops each { |op| _new append(op) }
-        _new
-    }
-
-    map(fn) {
-        _it = self clone()
-        _it _items = _items
-        _it _ops = self _copyOps()
-        _it _ops append(["map", fn])
-        _it
-    }
-
-    filter(fn) {
-        _it = self clone()
-        _it _items = _items
-        _it _ops = self _copyOps()
-        _it _ops append(["filter", fn])
-        _it
-    }
-
-    take(n) {
-        _it = self clone()
-        _it _items = _items
-        _it _ops = self _copyOps()
-        _it _ops append(["take", n])
-        _it
-    }
-
-    skip(n) {
-        _it = self clone()
-        _it _items = _items
-        _it _ops = self _copyOps()
-        _it _ops append(["skip", n])
-        _it
-    }
+    _truthy(x) { !(x == nil || x == false || x == 0) }
 
     toArray() {
-        _evaluate([])
-    }
-
-    _evaluate(result) {
-        _src = _items
-        // Apply ops one at a time
-        _ops each { |op|
-            _type = op at(0)
-            _arg = op at(1)
-            (_type == "map") ifTrue {
-                _next = []
-                _src each { |item| _next append(_arg(item)) }
-                _src = _next
-            }
-            (_type == "filter") ifTrue {
-                _next = []
-                _src each { |item|
-                    (_arg(item) == true) ifTrue { _next append(item) }
-                }
-                _src = _next
-            }
-            (_type == "take") ifTrue {
-                _next = []
-                _idx = 0
-                _src each { |item|
-                    (_idx >= _arg) ifTrue { break }
-                    _next append(item)
-                    _idx = _idx + 1
-                }
-                _src = _next
-            }
-            (_type == "skip") ifTrue {
-                _next = []
-                _idx = 0
-                _src each { |item|
-                    (_idx >= _arg) ifTrue { _next append(item) }
-                    _idx = _idx + 1
-                }
-                _src = _next
-            }
+        out = []
+        self _run { |v|
+            out push(v)
+            true
         }
-        _src
+        out
     }
 
     reduce(init, fn) {
-        _acc = init
-        self toArray() each { |item|
-            _acc = fn(_acc, item)
+        acc = init
+        self _run { |v|
+            acc = fn(acc, v)
+            true
         }
-        _acc
+        acc
     }
 
     each(fn) {
-        self toArray() each(fn)
+        self _run { |v|
+            fn(v)
+            true
+        }
+        self
     }
 
+    // The first item, or nil if there is none; reads no further
     first() {
-        _firstOf(take(1) toArray())
-    }
-
-    _firstOf(arr) {
-        _r = nil
-        (arr size() > 0) ifTrue { _r = arr at(0) }
-        _r
+        found = nil
+        self _run { |v|
+            found = v
+            false
+        }
+        found
     }
 
     count() {
-        self toArray() size()
+        n = 0
+        self _run { |v|
+            n += 1
+            true
+        }
+        n
     }
 }

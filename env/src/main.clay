@@ -61,13 +61,10 @@ Env = Object clone {
         result
     }
 
-    // Get an environment variable, raise an error if not set.
+    // Get an environment variable; raises if it is not set
     require(name) {
         val = get(name, nil)
-        (val == nil) ifTrue {
-            ("Required environment variable not set: " + name) println
-            System exit(1)
-        }
+        (val == nil) ifTrue { raise("Env require: environment variable ${name} is not set") }
         val
     }
 

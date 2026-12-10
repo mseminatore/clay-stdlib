@@ -115,12 +115,10 @@ Fmt = Object clone {
         str contains(sub)
     }
 
+    // Every occurrence of old replaced, in one pass (the result is not
+    // searched again, so new may contain old)
     replaceAll(str, old, new) {
-        result = str
-        { result contains(old) } whileTrue {
-            result = result replace(old, new)
-        }
-        result
+        str replace(old, new)
     }
 
     wrap(str, width) {
