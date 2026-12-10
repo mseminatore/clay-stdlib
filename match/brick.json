@@ -1,6 +1,6 @@
 {
     "name": "stdlib/match",
     "version": "0.1.0",
-    "clay": ">=0.3.3",
+    "clay": ">=0.3.21",
     "main": "src/main.clay"
 }

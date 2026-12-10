@@ -1,7 +1,7 @@
 {
     "name": "stdlib/enum",
     "version": "0.1.0",
-    "clay": ">=0.3.3",
+    "clay": ">=0.3.21",
     "description": "Enum type for Clay - named constants with integer values",
     "main": "src/main.clay",
     "deps": {}
