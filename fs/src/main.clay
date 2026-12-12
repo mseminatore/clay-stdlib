@@ -187,8 +187,11 @@ Fs = Object clone {
     }
 
     // Delete a file, or a directory and everything in it. Nothing happens
-    // if the path doesn't exist.
+    // if the path doesn't exist. A symbolic link is removed, not followed
+    // (File deleteTree; Clay 0.3.22 and older have no such method, and there
+    // this follows a link to a directory and empties it).
     removeTree(path) {
+        (File respondsTo("deleteTree")) ifTrue { return File deleteTree(path) }
         (File exists(path)) ifFalse { return false }
         (File isDir(path)) ifTrue {
             (File listDir(path)) each { |name| removeTree(_join(path, name)) }
